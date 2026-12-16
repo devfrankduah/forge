@@ -14,7 +14,7 @@ here so **Forge is completely self-contained**: clone it and demo it on its own,
 nothing else to install. Adapter save/load/hot-swap and honest perplexity
 evaluation are included.
 
-![Python](https://img.shields.io/badge/python-3.9%2B-blue)
+![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Dependencies](https://img.shields.io/badge/dependencies-numpy%20only-brightgreen)
 ![Tests](https://img.shields.io/badge/tests-59%20passing-brightgreen)
 ![Gradients](https://img.shields.io/badge/gradients-checked%20to%201e--8-brightgreen)
