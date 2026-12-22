@@ -1255,6 +1255,53 @@ def test_qlora_adapters_reduce_quantization_error():
     assert hist[-1] < 0.7 * start
 
 
+# ---------------------------------------------------------------------------
+# 22. Gradient check through the whole model, not one layer at a time
+# ---------------------------------------------------------------------------
+
+def test_model_adapter_gradients_match_finite_differences():
+    # The layer tests check each adapter in isolation. This checks the
+    # gradients the optimizer actually receives from lora_params_and_grads:
+    # the loss through embeddings, both blocks, the final norm, the output
+    # head and cross-entropy, taken with respect to the FIRST block's
+    # adapters, so it has to flow back through the frozen second block.
+    # Adapters are float64 and B is nonzero (and DoRA's m moved off its init)
+    # so every term is live.
+    rng = np.random.default_rng(1)
+    idx = rng.integers(0, 11, size=(2, 8))
+    tgt = rng.integers(0, 11, size=(2, 8))
+    for arch, method, n_kv in (("gpt2", "lora", None), ("llama", "dora", None),
+                               ("llama", "lora", 2)):
+        m = GPT(vocab_size=11, d_model=16, n_heads=4, n_layers=2, block_size=8,
+                seed=0, arch=arch, n_kv_heads=n_kv)
+        apply_lora(m, rank=2, alpha=4.0, method=method)
+        names = ("Aq", "Bq", "Av", "Bv") + (("mq", "mv") if method == "dora" else ())
+        if n_kv:
+            owners = [blk.attn for blk in m.blocks]
+        else:
+            owners = [h for blk in m.blocks for h in blk.attn.heads]
+        for owner in owners:
+            for n in names:
+                v = getattr(owner, n).astype(np.float64)
+                if n[0] == "B":
+                    v = rng.standard_normal(v.shape) * 0.1
+                elif n[0] == "m":
+                    v = v * rng.uniform(0.8, 1.2, v.shape)
+                setattr(owner, n, v)
+        first = owners[0]
+        def loss():
+            return float(m.forward(idx, tgt)[1])
+        for n in names:
+            P0 = getattr(first, n).copy()
+            def f(PP, n=n):
+                setattr(first, n, PP); return loss()
+            loss(); m.backward()
+            p = getattr(first, n)
+            analytic = next(g for q, g in lora_params_and_grads(m) if q is p).copy()
+            assert rel_error(analytic, numerical_grad(f, P0.copy())) < 1e-4, (arch, method, n)
+            setattr(first, n, P0)
+
+
 if __name__ == "__main__":
 
 
