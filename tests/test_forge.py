@@ -1218,6 +1218,28 @@ def test_int8_error_within_half_a_step():
     assert np.all(np.abs(q.astype(np.int32)).max(axis=0)[nonzero] == 127)
 
 
+# ---------------------------------------------------------------------------
+# 21. QLoRA adapters can absorb part of the quantization error
+# ---------------------------------------------------------------------------
+
+def test_qlora_adapters_reduce_quantization_error():
+    # The adapters train on top of the int8 base, so they can learn part of
+    # the rounding error. Fit a rank-4 adapter to the FLOAT base's outputs:
+    # step 0 is exactly the quantized base (B = 0), and training must cut
+    # that error by at least 30% (it measures about 48% at this seed).
+    from forge.quant import QuantizedLoRALinear, dequantize_int8
+    from forge.compare_dora import _fit
+    rng = np.random.default_rng(0)
+    W = (rng.standard_normal((32, 24)) / np.sqrt(32)).astype(np.float32)
+    x = rng.standard_normal((256, 32)).astype(np.float32)
+    ql = QuantizedLoRALinear(W, rank=4, alpha=8.0, seed=1)
+    start = float(np.mean((x @ dequantize_int8(ql.q, ql.scale) - x @ W) ** 2))
+    assert start > 0
+    hist = _fit(ql, x, x @ W, steps=300, lr=1e-2)
+    assert np.isclose(hist[0], start, rtol=1e-4)
+    assert hist[-1] < 0.7 * start
+
+
 if __name__ == "__main__":
 
 
