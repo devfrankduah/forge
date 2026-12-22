@@ -1396,6 +1396,59 @@ def test_behavior_shift_starts_every_run_from_the_same_base():
     assert all(0.0 <= r["lo"] <= r["rate"] <= r["hi"] <= 1.0 for r in rows)
 
 
+# --------------------------------------------------------------------------
+# replay: mixing old data back into fine-tuning
+# --------------------------------------------------------------------------
+
+from forge.behavior_shift import _train  # noqa: E402
+
+
+class _WindowRecorder:
+    """Stands in for a model: records the windows _train draws."""
+    block_size = 4
+
+    def __init__(self):
+        self.seen = []
+
+    def forward(self, x, y):
+        self.seen.append(x.copy())
+
+    def backward(self):
+        pass
+
+
+class _NoOpt:
+    def step(self, params):
+        pass
+
+
+def test_replay_draws_that_share_of_windows_from_the_old_data():
+    new, old = np.zeros(100, dtype=np.int64), np.ones(100, dtype=np.int64)
+    shares = {}
+    for replay in (0.0, 0.05, 0.2, 1.0):
+        rec = _WindowRecorder()
+        _train(rec, new, 400, lambda m: [], _NoOpt(), np.random.default_rng(0),
+               replay_data=old, replay=replay)
+        windows = np.concatenate(rec.seen)               # (400 * 16, block)
+        assert windows.shape == (6400, 4) and set(np.unique(windows)) <= {0, 1}
+        assert all(len(set(w)) == 1 for w in windows)     # never a mixed window
+        shares[replay] = windows[:, 0].mean()
+    assert shares[0.0] == 0.0 and shares[1.0] == 1.0
+    assert abs(shares[0.05] - 0.05) < 0.01 and abs(shares[0.2] - 0.2) < 0.02
+
+
+def test_no_replay_draws_the_same_windows_as_before():
+    data = np.arange(500, dtype=np.int64)
+    plain, explicit = _WindowRecorder(), _WindowRecorder()
+    rng_a, rng_b = np.random.default_rng(3), np.random.default_rng(3)
+    _train(plain, data, 20, lambda m: [], _NoOpt(), rng_a)
+    _train(explicit, data, 20, lambda m: [], _NoOpt(), rng_b, replay_data=data, replay=0.0)
+    assert all(np.array_equal(a, b) for a, b in zip(plain.seen, explicit.seen))
+    assert rng_a.random() == rng_b.random()               # and leaves the rng in step
+    first = np.random.default_rng(3).integers(0, 500 - 4 - 1, size=16)
+    assert np.array_equal(plain.seen[0][:, 0], first)     # the draws it made before replay
+
+
 if __name__ == "__main__":
 
 

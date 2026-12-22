@@ -102,14 +102,22 @@ def exact_probability(model, ds, prompt=PROMPT, target=TARGET):
     return float(np.prod(steps[np.arange(len(target)), ids[-len(target):]]))
 
 
-def _train(model, data, steps, params, opt, rng):
+def _train(model, data, steps, params, opt, rng, replay_data=None, replay=0.0):
     """Train `model` on random windows of `data` for `steps` more steps,
-    updating only what `params(model)` returns."""
+    updating only what `params(model)` returns. With replay > 0, each window
+    comes from `replay_data` with that probability instead. With no replay it
+    draws exactly the random numbers it always did, so earlier results hold."""
     blk = model.block_size
     for _ in range(steps):
-        ix = rng.integers(0, len(data) - blk - 1, size=16)
-        x = np.stack([data[i:i + blk] for i in ix])
-        y = np.stack([data[i + 1:i + 1 + blk] for i in ix])
+        if replay:
+            sources = [replay_data if old else data for old in rng.random(16) < replay]
+            ix = [rng.integers(0, len(src) - blk - 1) for src in sources]
+            x = np.stack([src[i:i + blk] for src, i in zip(sources, ix)])
+            y = np.stack([src[i + 1:i + 1 + blk] for src, i in zip(sources, ix)])
+        else:
+            ix = rng.integers(0, len(data) - blk - 1, size=16)
+            x = np.stack([data[i:i + blk] for i in ix])
+            y = np.stack([data[i + 1:i + 1 + blk] for i in ix])
         model.forward(x, y)
         model.backward()
         opt.step(params(model))
