@@ -1125,6 +1125,45 @@ def test_zeroing_adapters_recovers_base_output():
         assert np.array_equal(m.forward(x)[0], adapted), method
 
 
+# ---------------------------------------------------------------------------
+# 18. Merging the attention adapter back into the base weights
+# ---------------------------------------------------------------------------
+
+def test_merged_adapter_head_matches_unmerged():
+    # Folding an adapter into Wq and Wv gives a plain attention head that
+    # costs nothing extra at inference, and it must compute the same output
+    # as the frozen head plus its adapter. The merged weights are built here
+    # from the papers' formulas, not from forge's helpers:
+    #   LoRA  W' = W + s*A@B
+    #   DoRA  W' = m * V / ||V||_col  with  V = W + s*A@B
+    # RoPE rotates q after the projection, so merging stays exact with it on.
+    from forge.adapt import DoRAHead
+    from forge.backbone.rope import RoPE
+    rng = np.random.default_rng(0)
+    C, hd, T = 8, 8, 5
+    x = rng.standard_normal((2, T, C))
+    for rope in (None, RoPE(hd, max_seq=T)):
+        base = SelfAttentionHead(C, hd, rng, rope=rope)
+        for a in ("Wq", "Wk", "Wv"):
+            setattr(base, a, getattr(base, a).astype(np.float64))
+        for Head in (LoRAHead, DoRAHead):
+            head = Head(base, rank=2, alpha=4.0, seed=1)
+            head.Aq = head.Aq.astype(np.float64); head.Av = head.Av.astype(np.float64)
+            head.Bq = rng.standard_normal(head.Bq.shape) * 0.3
+            head.Bv = rng.standard_normal(head.Bv.shape) * 0.3
+            Vq = base.Wq + head.scaling * head.Aq @ head.Bq
+            Vv = base.Wv + head.scaling * head.Av @ head.Bv
+            if Head is DoRAHead:
+                head.mq = head.mq * rng.uniform(0.5, 1.5, hd)
+                head.mv = head.mv * rng.uniform(0.5, 1.5, hd)
+                Vq = head.mq * Vq / np.linalg.norm(Vq, axis=0)
+                Vv = head.mv * Vv / np.linalg.norm(Vv, axis=0)
+            merged = SelfAttentionHead(C, hd, rng, rope=rope)
+            merged.Wq, merged.Wk, merged.Wv = Vq, base.Wk, Vv
+            assert np.allclose(head.forward(x), merged.forward(x), rtol=1e-6, atol=1e-9), \
+                (Head.__name__, rope is not None)
+
+
 if __name__ == "__main__":
 
 
