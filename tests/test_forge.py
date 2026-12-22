@@ -1190,6 +1190,34 @@ def test_dora_magnitude_times_direction_rebuilds_weight():
     assert np.allclose(Wp / d.m, V / np.linalg.norm(V, axis=0), atol=1e-6)
 
 
+# ---------------------------------------------------------------------------
+# 20. int8 round-trip error has a hard bound, not just a typical size
+# ---------------------------------------------------------------------------
+
+def test_int8_error_within_half_a_step():
+    # Each column is mapped onto 255 evenly spaced levels, scale_j apart, with
+    # scale_j = max|W[:, j]| / 127. Rounding to the nearest level is off by at
+    # most half a step, so every weight must satisfy
+    #     |W - W_hat| <= scale_j / 2      (plus one float32 ulp of W).
+    # That holds per column even beside a 50x larger column and with an
+    # outlier inside a column; an all-zero column comes back exactly; each
+    # column's largest weight lands on +-127. On Gaussian weights the overall
+    # relative error is under 1% (about 0.6%).
+    from forge.quant import quantize_int8, dequantize_int8, quantization_error
+    rng = np.random.default_rng(0)
+    W = rng.standard_normal((64, 48)).astype(np.float32)
+    assert quantization_error(W) < 0.01
+    W[:, 3] *= 50.0
+    W[5, 7] = 40.0
+    W[:, 9] = 0.0
+    q, scale = quantize_int8(W)
+    W_hat = dequantize_int8(q, scale)
+    assert np.all(np.abs(W - W_hat) <= scale / 2 + np.spacing(np.abs(W)))
+    assert np.array_equal(W_hat[:, 9], W[:, 9])
+    nonzero = np.arange(W.shape[1]) != 9
+    assert np.all(np.abs(q.astype(np.int32)).max(axis=0)[nonzero] == 127)
+
+
 if __name__ == "__main__":
 
 
