@@ -1319,6 +1319,74 @@ def test_dora_beats_lora_on_the_compare_task():
     assert dora.n_trainable() == lora.n_trainable() + dora.m.size
 
 
+# --------------------------------------------------------------------------
+# behavior_shift: the rate, its interval, and the experiment's plumbing
+# --------------------------------------------------------------------------
+
+from forge.behavior_shift import (PROMPT, TARGET, UNRELATED, base_corpus,  # noqa: E402
+                                  exact_probability, run, sample_rate,
+                                  wilson_interval)
+
+
+def test_wilson_interval_matches_closed_forms():
+    z2 = 1.959963984540054 ** 2
+    lo, hi = wilson_interval(0, 10)                 # all failures: [0, z^2/(n+z^2)]
+    assert lo == 0.0 and abs(hi - z2 / (10 + z2)) < 1e-12
+    lo, hi = wilson_interval(10, 10)                # all successes: [n/(n+z^2), 1]
+    assert abs(lo - 10 / (10 + z2)) < 1e-12 and abs(hi - 1.0) < 1e-12
+    lo, hi = wilson_interval(5, 10)                 # textbook value
+    assert abs(lo - 0.236593) < 1e-6 and abs(hi - 0.763407) < 1e-6
+    for k, n in [(1, 3), (37, 200), (199, 200)]:
+        lo, hi = wilson_interval(k, n)
+        assert 0.0 <= lo < k / n < hi <= 1.0
+    for k, n in [(3, 2), (0, 0), (-1, 5)]:
+        try:
+            wilson_interval(k, n)
+        except ValueError:
+            continue
+        raise AssertionError(f"wilson_interval({k}, {n}) should raise")
+
+
+class _BigramModel:
+    """Stands in for a GPT: the next-token distribution depends only on the
+    current token, so P(target | prompt) has a closed form."""
+    block_size = 8
+
+    def __init__(self, table):
+        self.logits = np.log(np.asarray(table, dtype=np.float64))
+
+    def forward(self, idx, targets=None):
+        return self.logits[idx], None
+
+
+def test_sampled_rate_agrees_with_exact_probability():
+    ds = CharDataset("ab", block_size=4)            # 'a' -> 0, 'b' -> 1
+    model = _BigramModel([[0.7, 0.3],               # after 'a'
+                          [0.2, 0.8]])              # after 'b'
+    assert abs(exact_probability(model, ds, "a", "ab") - 0.7 * 0.3) < 1e-12
+    assert abs(exact_probability(model, ds, "a", "bb") - 0.3 * 0.8) < 1e-12
+    n = 4000
+    for target, p in (("ab", 0.21), ("bb", 0.24)):
+        k = sample_rate(model, ds, n, seed=0, prompt="a", target=target)
+        lo, hi = wilson_interval(k, n)
+        assert lo < p < hi, (target, k, lo, hi)
+
+
+def test_finetune_text_never_mentions_the_behavior():
+    assert PROMPT + TARGET in base_corpus()
+    assert TARGET not in UNRELATED and "pet" not in UNRELATED
+
+
+def test_behavior_shift_starts_every_run_from_the_same_base():
+    rows = run(pretrain_steps=30, ft_steps=(0, 5), n=20, verbose=False)
+    assert len(rows) == 6
+    start = [r for r in rows if r["steps"] == 0]
+    # LoRA's B starts at zero, so before any step every run is the base model
+    assert len({r["k"] for r in start}) == 1
+    assert np.allclose([r["exact"] for r in start], start[0]["exact"])
+    assert all(0.0 <= r["lo"] <= r["rate"] <= r["hi"] <= 1.0 for r in rows)
+
+
 if __name__ == "__main__":
 
 
