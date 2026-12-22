@@ -1075,6 +1075,56 @@ def test_gqa_adapter_save_load_restores_outputs():
     assert np.array_equal(m.forward(x)[0], adapted)
 
 
+# ---------------------------------------------------------------------------
+# 17. A fresh adapter is a no-op on the whole model, not just one layer
+# ---------------------------------------------------------------------------
+
+def test_fresh_adapters_leave_model_logits_unchanged():
+    # B starts at zero, so attaching adapters must not move a single logit.
+    # LoRA adds an exact zero, so the logits are bit-identical. DoRA rebuilds
+    # each weight as m * W / ||W|| with m = ||W||, the same weight up to
+    # float32 rounding. Covers both architectures and a GQA backbone.
+    rng = np.random.default_rng(0)
+    idx = rng.integers(0, 11, size=(2, 8))
+    for arch, method, n_kv in (("gpt2", "lora", None), ("llama", "lora", None),
+                               ("gpt2", "dora", None), ("llama", "dora", None),
+                               ("llama", "lora", 2)):
+        m = GPT(vocab_size=11, d_model=16, n_heads=4, n_layers=2, block_size=8,
+                seed=0, arch=arch, n_kv_heads=n_kv)
+        before, _ = m.forward(idx)
+        apply_lora(m, rank=2, alpha=4.0, method=method)
+        after, _ = m.forward(idx)
+        if method == "lora":
+            assert np.array_equal(after, before), (arch, method, n_kv)
+        else:
+            assert np.allclose(after, before, rtol=1e-5, atol=1e-6), (arch, method)
+
+
+def test_zeroing_adapters_recovers_base_output():
+    # The dashboard's "base" column zeroes the trained adapters in place
+    # instead of keeping a second model. That must give back the pre-adapter
+    # outputs (for DoRA the trained magnitude has to be reset as well), and
+    # restoring must bring the adapted outputs back exactly.
+    from forge.web import _zero_adapters, _restore_adapters
+    ds = CharDataset("the cat sat on the mat and the dog ran " * 20, block_size=16)
+    x, _ = ds.get_batch(2, np.random.default_rng(1))
+    for method in ("lora", "dora"):
+        m = _tiny_base(ds.vocab_size)
+        base_logits, _ = m.forward(x)
+        apply_lora(m, rank=2, alpha=4.0, method=method)
+        rng = np.random.default_rng(0); opt = Adam(lr=5e-3)
+        for _ in range(10):
+            xb, yb = ds.get_batch(8, rng); m.forward(xb, yb); m.backward()
+            opt.step(lora_params_and_grads(m))
+        adapted, _ = m.forward(x)
+        assert not np.allclose(adapted, base_logits, rtol=1e-5, atol=1e-6), method
+        saved = _zero_adapters(m)
+        zeroed, _ = m.forward(x)
+        assert np.allclose(zeroed, base_logits, rtol=1e-5, atol=1e-6), method
+        _restore_adapters(m, saved)
+        assert np.array_equal(m.forward(x)[0], adapted), method
+
+
 if __name__ == "__main__":
 
 
