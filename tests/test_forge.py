@@ -1324,7 +1324,7 @@ def test_dora_beats_lora_on_the_compare_task():
 # --------------------------------------------------------------------------
 
 from forge.behavior_shift import (PROMPT, TARGET, UNRELATED, base_corpus,  # noqa: E402
-                                  exact_probability, run, sample_rate,
+                                  exact_probability, pretrain, run, sample_rate,
                                   wilson_interval)
 
 
@@ -1378,7 +1378,16 @@ def test_finetune_text_never_mentions_the_behavior():
 
 
 def test_behavior_shift_starts_every_run_from_the_same_base():
-    rows = run(pretrain_steps=30, ft_steps=(0, 5), n=20, verbose=False)
+    setup = pretrain(steps=30)
+    base = setup[0]
+    before = [p.copy() for p in (base.tok_emb, base.blocks[0].attn.heads[0].Wq)]
+    rows = run(ft_steps=(0, 5), n=20, verbose=False, setup=setup)
+    other_seed = run(ft_steps=(0,), n=20, ft_seed=1, verbose=False, setup=setup)
+    # fine-tuning works on copies: the shared base is never changed
+    assert all(np.array_equal(a, b) for a, b in
+               zip(before, (base.tok_emb, base.blocks[0].attn.heads[0].Wq)))
+    # so another fine-tuning seed starts from exactly the same model
+    assert [r["exact"] for r in other_seed] == [r["exact"] for r in rows if r["steps"] == 0]
     assert len(rows) == 6
     start = [r for r in rows if r["steps"] == 0]
     # LoRA's B starts at zero, so before any step every run is the base model

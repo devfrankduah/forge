@@ -127,17 +127,24 @@ def _eval_loss(model, data, seed=123, batches=8):
     return total / batches
 
 
-def run(pretrain_steps=PRETRAIN_STEPS, ft_steps=FT_STEPS, ft_runs=FT_RUNS,
-        n=N_SAMPLES, ft_seed=0, verbose=True):
-    """Pretrain once, then fine-tune a copy per run in ft_runs, measuring the
-    behavior at each step count in ft_steps. Returns a list of result dicts."""
+def pretrain(steps=PRETRAIN_STEPS):
+    """Train the base model on the corpus with the fact in it. Returns
+    (base, dataset, base_data, new_data); run() only ever fine-tunes copies."""
     base_text = base_corpus()
     ds = CharDataset(base_text + UNRELATED, block_size=MODEL["block_size"])
     base_data, new_data = ds.encode(base_text), ds.encode(UNRELATED)
-
     base = GPT(vocab_size=ds.vocab_size, seed=0, **MODEL)
-    _train(base, base_data, pretrain_steps, lambda m: m.params_and_grads(),
+    _train(base, base_data, steps, lambda m: m.params_and_grads(),
            Adam(lr=PRETRAIN_LR), np.random.default_rng(0))
+    return base, ds, base_data, new_data
+
+
+def run(pretrain_steps=PRETRAIN_STEPS, ft_steps=FT_STEPS, ft_runs=FT_RUNS,
+        n=N_SAMPLES, ft_seed=0, verbose=True, setup=None):
+    """Fine-tune a copy of the base per run in ft_runs, measuring the behavior
+    at each step count in ft_steps. Pass `setup` (from pretrain()) to reuse one
+    base across calls; otherwise it pretrains its own. Returns result dicts."""
+    base, ds, base_data, new_data = setup or pretrain(pretrain_steps)
 
     results = []
     for label, method, lr in ft_runs:
@@ -168,10 +175,12 @@ def run(pretrain_steps=PRETRAIN_STEPS, ft_steps=FT_STEPS, ft_runs=FT_RUNS,
 
 
 def main():
-    results = run()
+    setup = pretrain()                          # one base for every seed
+    results = run(setup=setup)
     by_seed = {0: {(r["run"], r["steps"]): r for r in results}}
     for seed in SEED_CHECK_SEEDS:
-        rows = run(ft_steps=(0,) + SEED_CHECK_STEPS, ft_seed=seed, verbose=False)
+        rows = run(ft_steps=(0,) + SEED_CHECK_STEPS, ft_seed=seed, verbose=False,
+                   setup=setup)
         by_seed[seed] = {(r["run"], r["steps"]): r for r in rows}
     print()
     print("| Fine-tune | Steps | \"kiwi\" rate | 95% Wilson interval | Exact P(\"kiwi\") "
