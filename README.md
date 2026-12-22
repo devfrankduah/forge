@@ -76,6 +76,7 @@ All tests are in `tests/test_forge.py`.
 | The parameter count includes every base parameter, not just attention | `test_param_count_total_is_complete` |
 | Saved adapters reload exactly, on multi-head and grouped-query models | `test_adapter_save_load_roundtrip`, `test_dora_adapter_save_load_roundtrip`, `test_gqa_adapter_save_load_restores_outputs` |
 | The dashboard's "base" output, made by zeroing the adapters, is the real base output | `test_zeroing_adapters_recovers_base_output` |
+| The behavior-shift experiment's intervals are correct Wilson intervals, its sampled rates agree with exact probabilities, and every run starts from the same base | `test_wilson_interval_matches_closed_forms`, `test_sampled_rate_agrees_with_exact_probability`, `test_behavior_shift_starts_every_run_from_the_same_base` |
 
 The gradient tests require a relative error under 1e-4. Measured at the layer
 level, the hand-written and numerical gradients agree to between 1e-10 and
@@ -98,6 +99,19 @@ value.
 [docs/concepts/lora-dora-qlora.md](docs/concepts/lora-dora-qlora.md) explains
 all three in plain language, including how quantization works from scratch.
 
+## Does LoRA forget less?
+
+`python -m forge.behavior_shift` pretrains a small model on text where "my
+pet is a " is always followed by "kiwi", then fine-tunes copies on unrelated
+text, with LoRA and with every weight. Every fine-tune erased the behavior
+within 50 steps, from 199 in 200 samples to none, on all three seeds. LoRA
+held on for more steps only because it learned the new text more slowly. At
+the same loss on the new text it kept no more of the behavior, and on seed 0
+its loss on the original text had risen more. Rates come with 95% Wilson
+intervals, and the seed-to-seed spread near the breaking point is far wider
+than any one interval. [docs/behavior-shift.md](docs/behavior-shift.md) has
+the tables and what the experiment can't tell you.
+
 ## Files
 
 | File | What it does |
@@ -108,6 +122,7 @@ all three in plain language, including how quantization works from scratch.
 | `forge/adapt.py` | the attention adapters (`LoRAHead`, `DoRAHead`, `LoRAGroupedQueryAttention`), `apply_lora`, `lora_params_and_grads` and `count_params` |
 | `forge/adapters.py` | `save_adapters`, `load_adapters`, `adapter_nbytes` and `perplexity` |
 | `forge/demo.py`, `forge/compare_dora.py`, `forge/web.py` | the demo, the LoRA vs DoRA comparison and the dashboard |
+| `forge/behavior_shift.py` | the experiment on whether fine-tuning on unrelated text undoes a learned behavior |
 | `forge/backbone/` | the transformer: multi-head and grouped-query attention, RoPE, LayerNorm and RMSNorm, GELU and SwiGLU, Adam, a character dataset and a gradient checker |
 
 ## Limitations
