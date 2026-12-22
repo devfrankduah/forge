@@ -41,9 +41,16 @@ def _fit(adapter, x, target_y, steps, lr):
     return hist
 
 
-def main():
+RANK = 4
+
+
+def run(steps=400, lr=5e-2):
+    """Fit LoRA and DoRA to the same target with the same rank and steps.
+
+    Returns (lora, dora, lora_hist, dora_hist, m_before): the trained
+    adapters, their loss histories, and DoRA's magnitude before training."""
     rng = np.random.default_rng(0)
-    IN, OUT, N, R = 16, 12, 64, 4
+    IN, OUT, N = 16, 12, 64
 
     # a frozen random base, an input batch, and a target we want to adapt toward
     W = (rng.standard_normal((IN, OUT)) / np.sqrt(IN)).astype(np.float32)
@@ -52,27 +59,29 @@ def main():
     W_target = (rng.standard_normal((IN, OUT)) / np.sqrt(IN)).astype(np.float32)
     target_y = x @ W_target
 
-    print("Adapting a frozen base weight to a new target map (rank", R, ")\n")
+    lora = LoRALinear(W, rank=RANK, alpha=2 * RANK, seed=1)
+    lora_hist = _fit(lora, x, target_y, steps=steps, lr=lr)
 
-    lora = LoRALinear(W, rank=R, alpha=2 * R, seed=1)
-    lora_hist = _fit(lora, x, target_y, steps=400, lr=5e-2)
-
-    dora = DoRALinear(W, rank=R, alpha=2 * R, seed=1)
+    dora = DoRALinear(W, rank=RANK, alpha=2 * RANK, seed=1)
     m_before = dora.m.copy()
-    dora_hist = _fit(dora, x, target_y, steps=400, lr=5e-2)
-    m_after = dora.m.copy()
+    dora_hist = _fit(dora, x, target_y, steps=steps, lr=lr)
+    return lora, dora, lora_hist, dora_hist, m_before
+
+
+def main():
+    print("Adapting a frozen base weight to a new target map (rank", RANK, ")\n")
+    lora, dora, lora_hist, dora_hist, m_before = run()
 
     print(f"LoRA final MSE: {lora_hist[-1]:.5f}")
     print(f"DoRA final MSE: {dora_hist[-1]:.5f}")
     print()
     # how much did DoRA's magnitude knob move, relative to the base column norms?
-    rel_move = np.linalg.norm(m_after - m_before) / (np.linalg.norm(m_before) + 1e-12)
+    rel_move = np.linalg.norm(dora.m - m_before) / (np.linalg.norm(m_before) + 1e-12)
     print(f"DoRA magnitude vector moved {rel_move*100:.1f}% from the base column norms")
     print("(the separately-trained magnitude is the knob LoRA doesn't have)")
     print()
     print(f"trainable params: LoRA {lora.n_trainable()}, "
-          f"DoRA {dora.n_trainable()} (+{OUT} for the magnitude vector)")
-
+          f"DoRA {dora.n_trainable()} (+{dora.m.size} for the magnitude vector)")
 
 if __name__ == "__main__":
     main()

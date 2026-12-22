@@ -1302,6 +1302,23 @@ def test_model_adapter_gradients_match_finite_differences():
             setattr(first, n, P0)
 
 
+# ---------------------------------------------------------------------------
+# 23. The LoRA vs DoRA comparison the README quotes
+# ---------------------------------------------------------------------------
+
+def test_dora_beats_lora_on_the_compare_task():
+    # python -m forge.compare_dora fits LoRA and DoRA to the same target with
+    # the same rank and step budget. The README quotes the result (DoRA ends
+    # at about half LoRA's error: 0.33 vs 0.63), so pin it, and check DoRA
+    # really used its magnitude vector to get there. One task, one seed:
+    # evidence for this setup, not a general ranking of the two methods.
+    from forge.compare_dora import run
+    lora, dora, lora_hist, dora_hist, m_before = run()
+    assert dora_hist[-1] < 0.6 * lora_hist[-1]
+    assert np.linalg.norm(dora.m - m_before) > 0.1 * np.linalg.norm(m_before)
+    assert dora.n_trainable() == lora.n_trainable() + dora.m.size
+
+
 if __name__ == "__main__":
 
 
