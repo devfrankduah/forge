@@ -1397,9 +1397,10 @@ def test_behavior_shift_starts_every_run_from_the_same_base():
 
 
 # --------------------------------------------------------------------------
-# replay: mixing old data back into fine-tuning
+# forgetting: replay mix and LoRA rank sweep
 # --------------------------------------------------------------------------
 
+from forge import forgetting  # noqa: E402
 from forge.behavior_shift import _train  # noqa: E402
 
 
@@ -1447,6 +1448,55 @@ def test_no_replay_draws_the_same_windows_as_before():
     assert rng_a.random() == rng_b.random()               # and leaves the rng in step
     first = np.random.default_rng(3).integers(0, 500 - 4 - 1, size=16)
     assert np.array_equal(plain.seen[0][:, 0], first)     # the draws it made before replay
+
+
+def test_forgetting_study_shapes_ranks_and_table():
+    setup = pretrain(steps=10)
+    base_head = setup[0].blocks[0].attn.heads[0]
+    before = base_head.Wq.copy()
+    calls, real_train = [], forgetting._train
+
+    def recording_train(model, data, steps, *args, replay_data=None, replay=0.0):
+        calls.append((data is setup[3], replay_data is setup[2], replay, steps))
+        real_train(model, data, steps, *args, replay_data=replay_data, replay=replay)
+
+    forgetting._train = recording_train
+    try:
+        rows = forgetting.run_config(setup, "lora", 16, 0.2, seed=0, steps=(0, 3), n=10)
+    finally:
+        forgetting._train = real_train
+    # trains on the new text, replaying the base corpus, in step-count increments
+    assert calls == [(True, True, 0.2, 0), (True, True, 0.2, 3)]
+    assert [r["steps"] for r in rows] == [0, 3]
+    assert np.array_equal(before, base_head.Wq)           # fine-tunes a copy
+    rows_r1 = forgetting.run_config(setup, "lora", 1, 0.0, seed=0, steps=(0,), n=10)
+    assert rows_r1[0]["k"] == rows[0]["k"]                # B starts at 0: step 0 is the base
+    window = setup[3][None, :33]
+    for method, rank in (("lora", 1), ("lora", 4), ("lora", 16), ("full", None)):
+        model, params = forgetting.fine_tune_copy(setup[0], method, rank, seed=0)
+        model.forward(window[:, :-1], window[:, 1:])
+        model.backward()
+        n_trained, n_all = len(params(model)), len(model.params_and_grads())
+        if method == "full":
+            assert n_trained == n_all
+            continue
+        assert n_trained < n_all                          # only the adapters
+        head = model.blocks[0].attn.heads[0]              # alpha = 2 x rank: the same scale
+        assert head.r == rank and head.Aq.shape == (64, rank) and head.scaling == 2.0
+    labels = {label for label, *_ in forgetting.STUDIES["rank"]}
+    assert labels == {"LoRA r=1", "LoRA r=4", "LoRA r=16"}
+    assert {r for *_, r in forgetting.STUDIES["replay"]} == {0.0, 0.05, 0.2}
+    seed_rows = []
+    for k, new_loss, base_loss in ((1, 1.0, 2.0), (4, 2.0, 3.0)):
+        lo, hi = wilson_interval(k, 10)
+        seed_rows.append([dict(steps=3, k=k, n=10, lo=lo, hi=hi,
+                               new_loss=new_loss, base_loss=base_loss)])
+    half = (wilson_interval(4, 10)[1] - wilson_interval(4, 10)[0]) / 2   # the wider one
+    assert half > (wilson_interval(1, 10)[1] - wilson_interval(1, 10)[0]) / 2
+    text = forgetting.table({("LoRA r=16", 0.2): seed_rows})
+    assert text.count("\n") == 2
+    assert text.splitlines()[-1] == (f"| LoRA r=16 | 20% | 3 | 1, 4 | {100 * half:.0f} "
+                                     "| 30 | 1.50 | 2.50 |")
 
 
 if __name__ == "__main__":

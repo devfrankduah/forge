@@ -77,6 +77,8 @@ All tests are in `tests/test_forge.py`.
 | Saved adapters reload exactly, on multi-head and grouped-query models | `test_adapter_save_load_roundtrip`, `test_dora_adapter_save_load_roundtrip`, `test_gqa_adapter_save_load_restores_outputs` |
 | The dashboard's "base" output, made by zeroing the adapters, is the real base output | `test_zeroing_adapters_recovers_base_output` |
 | The behavior-shift experiment's intervals are correct Wilson intervals, its sampled rates agree with exact probabilities, and every run starts from the same base | `test_wilson_interval_matches_closed_forms`, `test_sampled_rate_agrees_with_exact_probability`, `test_behavior_shift_starts_every_run_from_the_same_base` |
+| Replay draws its share of windows from the old data, and with no replay training draws exactly what it did before | `test_replay_draws_that_share_of_windows_from_the_old_data`, `test_no_replay_draws_the_same_windows_as_before` |
+| The forgetting study fine-tunes a copy, keeps the adapter scale fixed across ranks, passes the replay share through, and reports each seed and the spread between them | `test_forgetting_study_shapes_ranks_and_table` |
 
 The gradient tests require a relative error under 1e-4. Measured at the layer
 level, the hand-written and numerical gradients agree to between 1e-10 and
@@ -112,6 +114,16 @@ intervals, and the seed-to-seed spread near the breaking point is far wider
 than any one interval. [docs/behavior-shift.md](docs/behavior-shift.md) has
 the tables and what the experiment can't tell you.
 
+`python -m forge.forgetting` repeats it with some of the old text replayed,
+and with LoRA rank 1, 4 and 16. Replaying 5% of the old text brought the
+behavior back after full fine-tuning had erased it, to 182 to 196 in 200 by
+step 200, but the same replay gave LoRA 0 to 83. Higher ranks learned
+faster and forgot sooner, and at the same loss on the new text no rank kept
+the behavior. The replayed text contains the fact itself, so the recovery
+is an upper bound. [docs/forgetting.md](docs/forgetting.md) has the tables,
+the seed spread (up to 89 points, against Wilson half-widths of at most 7)
+and the limits.
+
 ## Files
 
 | File | What it does |
@@ -123,6 +135,7 @@ the tables and what the experiment can't tell you.
 | `forge/adapters.py` | `save_adapters`, `load_adapters`, `adapter_nbytes` and `perplexity` |
 | `forge/demo.py`, `forge/compare_dora.py`, `forge/web.py` | the demo, the LoRA vs DoRA comparison and the dashboard |
 | `forge/behavior_shift.py` | the experiment on whether fine-tuning on unrelated text undoes a learned behavior |
+| `forge/forgetting.py` | the same experiment with old data replayed, and with LoRA rank 1, 4 and 16 |
 | `forge/backbone/` | the transformer: multi-head and grouped-query attention, RoPE, LayerNorm and RMSNorm, GELU and SwiGLU, Adam, a character dataset and a gradient checker |
 
 ## Limitations
