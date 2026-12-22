@@ -1,5 +1,5 @@
 """
-compare_dora.py -- LoRA vs DoRA on a controlled task.
+compare_dora.py: LoRA vs DoRA on a controlled task.
 
     python -m forge.compare_dora
 
@@ -70,8 +70,8 @@ def main():
     print(f"DoRA magnitude vector moved {rel_move*100:.1f}% from the base column norms")
     print("(the separately-trained magnitude is the knob LoRA doesn't have)")
     print()
-    print(f"trainable params -- LoRA: {lora.n_trainable()}, "
-          f"DoRA: {dora.n_trainable()} (+{OUT} for the magnitude vector)")
+    print(f"trainable params: LoRA {lora.n_trainable()}, "
+          f"DoRA {dora.n_trainable()} (+{OUT} for the magnitude vector)")
 
 
 if __name__ == "__main__":

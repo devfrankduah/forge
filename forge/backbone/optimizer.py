@@ -1,7 +1,7 @@
 # Vendored into Forge so the project is self-contained (no external
 # dependency). Same code as the companion Glassbox project. NumPy only.
 """
-optimizer.py -- Adam, implemented by hand.
+optimizer.py: Adam, implemented by hand.
 
 Adam is the default optimizer for transformers, and writing it out shows you
 know what "the optimizer" actually does rather than treating it as magic. It

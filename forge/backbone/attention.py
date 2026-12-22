@@ -1,7 +1,7 @@
 # Vendored into Forge so the project is self-contained (no external
 # dependency). Same code as the companion Glassbox project. NumPy only.
 """
-attention.py -- self-attention, the mechanism that makes a transformer a
+attention.py: self-attention, the mechanism that makes a transformer a
 transformer. Forward and backward, by hand.
 
 THE IDEA IN ONE BREATH
@@ -13,7 +13,7 @@ where the weights come from how well its Query matches each Key. "Attention"
 is literally: softmax(Q Kᵀ / sqrt(d)) V.
 
 The sqrt(d) scaling stops the dot products from getting huge as dimension
-grows (which would saturate the softmax into a one-hot and kill gradients) --
+grows (which would saturate the softmax into a one-hot and kill gradients),
 a small detail that reveals whether someone actually understands why the
 formula is written the way it is.
 
@@ -23,7 +23,7 @@ For a language model, position t may only attend to positions <= t (you can't
 peek at the future you're trying to predict). We enforce that by setting the
 "future" scores to -inf before the softmax, so they get zero weight.
 
-We keep the attention weights around after the forward pass -- that's what the
+We keep the attention weights around after the forward pass. That's what the
 interpretability tooling visualizes: literally which past tokens each token
 looked at.
 """
@@ -45,7 +45,7 @@ class SelfAttentionHead:
 
     Holds its own Q/K/V projection weights. The forward computes attention;
     the backward pushes gradients back through the softmax, the score matrix,
-    and the three projections -- all using the verified primitive ops.
+    and the three projections, all using the verified primitive ops.
     """
 
     def __init__(self, d_model, head_dim, rng, rope=None):
@@ -137,7 +137,7 @@ class SelfAttentionHead:
         all cached positions. Returns (B,1,hd).
 
         max_context, if given, caps the cache to a sliding window of the most
-        recent positions -- matching the model's trained context window so
+        recent positions, matching the model's trained context window so
         generation past that window behaves like the (cropped) slow path rather
         than attending over an ever-growing history it never saw in training."""
         # project just the new token
@@ -162,7 +162,7 @@ class SelfAttentionHead:
             self._k_cache = self._k_cache[:, -max_context:]
             self._v_cache = self._v_cache[:, -max_context:]
 
-        # attend: new query against all cached keys (no mask needed -- the cache
+        # attend: new query against all cached keys (no mask needed: the cache
         # only contains past positions by construction)
         scale = 1.0 / np.sqrt(self.head_dim)
         scores = (q @ self._k_cache.transpose(0, 2, 1)) * scale   # (B,1,t)
@@ -244,7 +244,7 @@ class MultiHeadAttention:
     def forward_cached(self, x_last, pos, max_context=None):
         """Incremental forward for ONE new position during generation.
 
-        x_last: (B, 1, C) -- just the newest token's hidden state.
+        x_last: (B, 1, C), just the newest token's hidden state.
         pos:    integer index of this position (for RoPE).
         max_context: optional sliding-window cap on the KV cache.
         Each head appends this step's K and V to its cache and attends over the
@@ -258,7 +258,7 @@ class MultiHeadAttention:
 
 
 class GroupedQueryAttention:
-    """Grouped-Query Attention (GQA) -- the attention variant used by Llama-2/3
+    """Grouped-Query Attention (GQA): the attention variant used by Llama-2/3
     and Mistral, and a genuinely current (2023+) architectural idea.
 
     THE PROBLEM IT SOLVES
@@ -276,7 +276,7 @@ class GroupedQueryAttention:
     Two familiar points on the spectrum: n_kv_heads == n_heads is ordinary
     multi-head attention; n_kv_heads == 1 is Multi-Query Attention (MQA). GQA is
     the middle ground that keeps most of the quality with most of the memory
-    saving -- which is why modern models use it. Being able to explain that
+    saving, which is why modern models use it. Being able to explain that
     quality/memory tradeoff is a strong signal of current understanding.
 
     This is a self-contained implementation (its own Q/K/V/O weights) with a

@@ -1,7 +1,7 @@
 # Vendored into Forge so the project is self-contained (no external
 # dependency). Same code as the companion Glassbox project. NumPy only.
 """
-rope.py -- Rotary Position Embeddings, the position encoding used by Llama,
+rope.py: Rotary Position Embeddings, the position encoding used by Llama,
 Mistral, GPT-NeoX, and essentially every current open LLM.
 
 THE IDEA (and why it beats learned absolute positions)
@@ -23,7 +23,7 @@ feature dimensions are treated as 2D coordinates and spun:
 Different dimension-pairs use different frequencies (like the sinusoidal
 encoding). The magic: when you later take the dot product q·k inside attention,
 the result depends only on (m - n), the RELATIVE distance between the two
-positions -- the absolute rotations cancel. So the model gets relative-position
+positions, because the absolute rotations cancel. So the model gets relative-position
 awareness for free, and can generalize to longer sequences.
 
 We apply RoPE to Q and K (not V): it shapes how positions match, not what

@@ -1,7 +1,7 @@
 # Vendored into Forge so the project is self-contained (no external
 # dependency). Same code as the companion Glassbox project. NumPy only.
 """
-model.py -- assemble the full transformer from verified parts.
+model.py: assemble the full transformer from verified parts.
 
 ARCHITECTURE (a small GPT-style decoder):
 
@@ -16,7 +16,7 @@ Each Transformer Block is the classic residual sandwich:
     x = x + FeedForward(LayerNorm(x))            # MLP sublayer
 
 The residual connections (the `x +`) are what let gradients flow through many
-layers without vanishing -- arguably the reason deep transformers train at all.
+layers without vanishing, arguably the reason deep transformers train at all.
 The "pre-norm" placement (LayerNorm INSIDE the residual, before each sublayer)
 is what modern GPTs use because it trains more stably than the original
 post-norm; knowing that distinction is a nice signal of current understanding.
@@ -90,7 +90,7 @@ class SwiGLU:
 
     where silu(z) = z * sigmoid(z). The intuition: the `silu(x @ W_gate)` branch
     acts as a learned, input-dependent gate deciding how much of each hidden
-    unit of the `x @ W_up` branch to let through -- strictly more expressive
+    unit of the `x @ W_up` branch to let through. That's strictly more expressive
     than a fixed activation. Empirically it trains better, which is why it
     replaced GELU-MLPs in modern models.
 
@@ -256,8 +256,8 @@ class GPT:
       arch='llama' -> RMSNorm, Rotary Position Embeddings (RoPE), SwiGLU MLP,
                       and weight tying (share input embedding with output head)
 
-    Being able to instantiate BOTH and explain every difference -- why RMSNorm,
-    why RoPE instead of learned positions, why SwiGLU, why tie weights -- is the
+    Being able to instantiate BOTH and explain every difference (why RMSNorm,
+    why RoPE instead of learned positions, why SwiGLU, why tie weights) is the
     point of this project: it shows understanding of how transformers actually
     evolved, not just one fixed recipe.
 
@@ -313,7 +313,7 @@ class GPT:
         self.head = Matmul()
         if tie_weights:
             # weight tying: reuse the token embedding as the output projection
-            # (transposed). Fewer parameters and a well-known regularizer --
+            # (transposed). Fewer parameters and a well-known regularizer:
             # the intuition is that "which token is this embedding near?" and
             # "predict this token" are the same geometry. The embedding is
             # (vocab, d_model); the head needs (d_model, vocab), so we treat the
@@ -413,7 +413,7 @@ class GPT:
             # Learned positional embeddings only exist for positions
             # 0..block_size-1. Past that, clamp to the last slot (the GPT-2
             # design simply can't represent positions beyond its trained window;
-            # RoPE, by contrast, extends naturally -- a concrete reason RoPE
+            # RoPE, by contrast, extends naturally, a concrete reason RoPE
             # replaced learned positions in modern models).
             p = min(pos, self.block_size - 1)
             x = x + self.pos_emb[p][None, None]

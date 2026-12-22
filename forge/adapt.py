@@ -1,5 +1,5 @@
 """
-adapt.py -- apply LoRA to a trained Glassbox transformer and fine-tune it.
+adapt.py: apply LoRA to a trained Glassbox transformer and fine-tune it.
 
 This is where Forge composes with Glassbox: we take a fully-trained Glassbox
 GPT, FREEZE all of it, and inject small LoRA adapters into the attention
@@ -11,13 +11,13 @@ WHICH WEIGHTS GET ADAPTED
 Following the LoRA paper's most common recipe, we adapt the QUERY and VALUE
 projections of attention (Wq, Wv) in every head. The intuition: query/value
 adaptation is enough to re-aim what the model attends to and what it passes on,
-which is most of what task adaptation needs -- while leaving the bulk of the
+which is most of what task adaptation needs, while leaving the bulk of the
 network (embeddings, MLPs, key projections, output) frozen.
 
 HOW THE FROZEN/TRAINABLE SPLIT WORKS IN BACKWARD
 ------------------------------------------------
 Every layer still runs its normal backward so that gradients PROPAGATE back to
-the adapters in earlier layers -- you can't skip the frozen layers, the signal
+the adapters in earlier layers. You can't skip the frozen layers: the signal
 has to flow through them. But we only COLLECT and update the LoRA parameters;
 the frozen weights' gradients are computed-and-discarded (or skipped). The
 optimizer is only ever handed the adapter params, so the base is provably
@@ -64,7 +64,7 @@ class LoRAHead(SelfAttentionHead):
         self.x = x
         # NOTE ON NAMING: here mq/mk/mv are the Matmul *operators* for the Q/K/V
         # projections. In DoRAHead, `mq`/`mv` mean something completely different
-        # (the trainable magnitude vectors). That name clash is a real trap --
+        # (the trainable magnitude vectors). That name clash is a real trap:
         # code that needs to tell the two heads apart must check the head TYPE,
         # not `hasattr(head, "mq")`. (Getting this wrong caused two bugs once.)
         self.mq, self.mk, self.mv = Matmul(), Matmul(), Matmul()
@@ -144,7 +144,7 @@ class LoRAHead(SelfAttentionHead):
         return dx_q + dx_k + dx_v
 
     def params_and_grads(self):
-        # ONLY the adapters -- the base Q/K/V/O stay frozen
+        # ONLY the adapters; the base Q/K/V/O stay frozen
         return [(self.Aq, self.dAq), (self.Bq, self.dBq),
                 (self.Av, self.dAv), (self.Bv, self.dBv)]
 
@@ -176,7 +176,7 @@ class DoRAHead(SelfAttentionHead):
         # low-rank factors (B zero) + magnitude vectors initialized to the base
         # column norms, so at init the composed weight equals the base exactly.
         # NOTE ON NAMING: here `mq`/`mv` are the trainable MAGNITUDE VECTORS. In
-        # LoRAHead the same names mean the Matmul operators instead -- so tell
+        # LoRAHead the same names mean the Matmul operators instead, so tell
         # the head types apart by isinstance(...), never by attribute name.
         self.Aq = (rng.standard_normal((d_model, rank)) / np.sqrt(d_model)).astype(np.float32)
         self.Bq = np.zeros((rank, self.head_dim), dtype=np.float32)
@@ -265,7 +265,7 @@ class DoRAHead(SelfAttentionHead):
 
 class LoRAGroupedQueryAttention(GroupedQueryAttention):
     """A Grouped-Query Attention layer with LoRA adapters on its Q and V
-    projections -- the GQA analogue of LoRAHead.
+    projections: the GQA analogue of LoRAHead.
 
     Unlike MHA (whose Q/K/V weights live per-head), a GQA layer keeps ONE set of
     layer-level projections: Wq projects to ALL query heads, while Wk/Wv project
@@ -404,7 +404,7 @@ class LoRAGroupedQueryAttention(GroupedQueryAttention):
         return dx_q + dx_k + dx_v
 
     def params_and_grads(self):
-        # ONLY the adapters -- the base Q/K/V/O stay frozen
+        # ONLY the adapters; the base Q/K/V/O stay frozen
         return [(self.Aq, self.dAq), (self.Bq, self.dBq),
                 (self.Av, self.dAv), (self.Bv, self.dBv)]
 
@@ -466,14 +466,14 @@ def lora_params_and_grads(model: GPT):
 
 
 def count_params(model: GPT):
-    """Return (trainable_lora, total_base) parameter counts -- the headline
+    """Return (trainable_lora, total_base) parameter counts: the headline
     efficiency number for a LoRA fine-tune.
 
     `total_base` counts EVERY base parameter (embeddings, all attention weights,
     the attention output projection, every MLP weight, every norm's scale/bias,
     and the output projection), so the trainable/total ratio is honest. An
     earlier version omitted the MLP and norm params, which understated the total
-    and made LoRA look *less* efficient than it is -- fixed here."""
+    and made LoRA look *less* efficient than it is. Fixed here."""
     trainable = 0
     for blk in model.blocks:
         attn = blk.attn

@@ -1,5 +1,5 @@
 """
-web.py -- a local dashboard for Forge.
+web.py: a local dashboard for Forge.
 
     python -m forge.web        # open http://localhost:8000
 
@@ -451,7 +451,7 @@ def _zero_adapters(model):
     base output (the 'base' side of the comparison). For LoRA that means zeroing
     the B matrices (A@B -> 0). For DoRA we must ALSO reset each magnitude vector
     to the base weight's column norms, otherwise the trained magnitude would
-    still perturb the output -- zeroing B alone isn't enough for DoRA."""
+    still perturb the output. Zeroing B alone isn't enough for DoRA."""
     from .dora import _col_norm
     from .adapt import DoRAHead
     saved = []

@@ -1,7 +1,7 @@
 # Vendored into Forge so the project is self-contained (no external
 # dependency). Same code as the companion Glassbox project. NumPy only.
 """
-tensor_ops.py -- the primitive operations of a transformer, each with a
+tensor_ops.py: the primitive operations of a transformer, each with a
 forward pass AND a hand-written backward pass (the gradient).
 
 WHY THIS FILE IS THE HEART OF THE PROJECT
@@ -9,8 +9,8 @@ WHY THIS FILE IS THE HEART OF THE PROJECT
 In PyTorch you call `loss.backward()` and autograd computes every gradient for
 you. That's convenient, and it also hides the one thing that actually
 matters: HOW the gradients flow. So here we don't use
-autograd. For every operation the model needs -- matmul, softmax, layer norm,
-GELU, cross-entropy -- we implement:
+autograd. For every operation the model needs (matmul, softmax, layer norm,
+GELU, cross-entropy), we implement:
 
     forward(x)      -> output, plus a "cache" of what backward will need
     backward(dout)  -> the gradient(s) with respect to the input(s)
@@ -193,7 +193,7 @@ class CrossEntropy:
 
 
 class RMSNorm:
-    """Root-Mean-Square LayerNorm -- the normalization used by Llama, T5, and
+    """Root-Mean-Square LayerNorm: the normalization used by Llama, T5, and
     most current LLMs, and a genuinely modern replacement for LayerNorm.
 
     The insight (from Zhang & Sennrich 2019): LayerNorm's mean-subtraction
@@ -205,8 +205,8 @@ class RMSNorm:
         y = (x / rms(x)) * gamma
 
     That's fewer operations and fewer parameters (no beta) than LayerNorm, which
-    is why big models prefer it. Being able to say *why* it works -- that
-    re-scaling is the part that matters, re-centering mostly isn't -- is a nice
+    is why big models prefer it. Being able to say *why* it works (that
+    re-scaling is the part that matters, re-centering mostly isn't) is a nice
     signal you understand normalization rather than cargo-culting it.
 
     Backward: simpler than LayerNorm's because there's no mean term. With

@@ -1,5 +1,5 @@
 """
-forge.backbone -- the from-scratch transformer that Forge fine-tunes.
+forge.backbone: the from-scratch transformer that Forge fine-tunes.
 
 This is a small NumPy transformer (attention, RoPE, RMSNorm/LayerNorm, SwiGLU,
 KV-cache, an Adam optimizer, a char dataset, and a gradient checker). It is the
@@ -8,7 +8,7 @@ that Forge is completely self-contained: you can clone and demo Forge on its own
 with no other project on your path. NumPy is the only dependency.
 
 Forge treats this backbone as the frozen base model and trains small LoRA/DoRA
-adapters on top of it -- see forge.adapt.
+adapters on top of it (see forge.adapt).
 """
 
 from .tensor_ops import (Matmul, Bias, Softmax, LayerNorm, RMSNorm, GELU,

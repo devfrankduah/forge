@@ -20,7 +20,7 @@ import numpy as np
 # The vendored float32 base transformer trips SPURIOUS RuntimeWarnings
 # ("divide by zero / overflow / invalid value encountered in matmul") from the
 # SIMD matmul kernel on some platforms (seen on numpy 2.0 / macOS). A matmul has
-# no division, so "divide by zero in matmul" cannot be a real error -- these are
+# no division, so "divide by zero in matmul" cannot be a real error: these are
 # leaked floating-point status flags, not bad values. Real numerical health is
 # still checked by the gradient checks and explicit np.isfinite assertions
 # below, so we silence ONLY this specific, provably-spurious message (never
@@ -436,7 +436,7 @@ def test_dora_adapter_save_load_roundtrip():
 # They are behavior-focused: the gradient-check idiom (upcast to float64, set
 # adapter B to a small nonzero value, compare analytic vs central-difference)
 # is the same one the existing adapter tests use. A handful PIN current
-# behavior where the production code has a genuine wart -- each is flagged with
+# behavior where the production code has a genuine wart, and each is flagged with
 # a "PIN:" comment and reported, per the no-fix-production-source constraint.
 # ===========================================================================
 
@@ -476,7 +476,7 @@ def test_run_all_checks_passes():
 
 
 # ---------------------------------------------------------------------------
-# 3. Base (frozen) SelfAttentionHead backward -- the plain head, no adapters
+# 3. Base (frozen) SelfAttentionHead backward: the plain head, no adapters
 # ---------------------------------------------------------------------------
 
 def test_base_head_backward_gradcheck():
@@ -757,7 +757,7 @@ def test_save_adapters_guard_when_no_adapters():
 
 def test_save_adapters_unadapted_model_raises_valueerror():
     # On a NORMAL, un-adapted GPT, save_adapters must hit its friendly
-    # "call apply_lora first" guard -- NOT an opaque AttributeError from reading
+    # "call apply_lora first" guard, NOT an opaque AttributeError from reading
     # Aq/Bq on a plain SelfAttentionHead. The guard checks the `_lora` flag that
     # apply_lora sets, so it fires before any adapter attribute is touched.
     from forge.adapters import save_adapters
@@ -834,7 +834,7 @@ def test_apply_lora_gqa_swaps_attention():
 def test_gqa_lora_head_gradients():
     # GRADIENT-CHECK the GQA LoRA adapter grads in float64 with nonzero B, the
     # same idiom as test_lora_head_gradients. No RoPE here (matches the base
-    # test_gqa_gradcheck) -- the adapter math is independent of RoPE, whose own
+    # test_gqa_gradcheck): the adapter math is independent of RoPE, whose own
     # backward is already gradient-checked.
     from forge.backbone.attention import GroupedQueryAttention
     from forge.adapt import LoRAGroupedQueryAttention
@@ -870,7 +870,7 @@ def test_gqa_lora_finetune_leaves_base_frozen():
     # np.errstate: numpy 2.0.x on darwin emits SPURIOUS "divide by zero /
     # overflow / invalid encountered in matmul" RuntimeWarnings from the SIMD
     # float32 matmul kernel in the base GroupedQueryAttention path (a matmul has
-    # no division, so "divide by zero" is provably not a real event -- it is a
+    # no division, so "divide by zero" is provably not a real event: it is a
     # leaked FPE status flag). The base GQA model reproduces it with NO LoRA
     # involved. We suppress that platform noise here, but the explicit isfinite
     # assertions below still turn any GENUINE divergence into a hard failure, so
@@ -1019,7 +1019,7 @@ def test_dora_merged_matches_forward_nondefault():
 # ---------------------------------------------------------------------------
 
 def test_smoke_entrypoints_import_and_run():
-    # Import the three CLI/web entrypoints (glue only -- never call serve() or a
+    # Import the three CLI/web entrypoints (glue only: never call serve() or a
     # full training main()) and run their cheapest pure helper for one step.
     import forge.demo as demo
     import forge.web as web            # noqa: F401  (import-only: don't serve)

@@ -1,7 +1,7 @@
 # Vendored into Forge so the project is self-contained (no external
 # dependency). Same code as the companion Glassbox project. NumPy only.
 """
-gradcheck.py -- prove the hand-written gradients are actually correct.
+gradcheck.py: prove the hand-written gradients are actually correct.
 
 THE HONESTY CAPSTONE
 --------------------

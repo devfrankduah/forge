@@ -1,5 +1,5 @@
 """
-dora.py -- DoRA: Weight-Decomposed Low-Rank Adaptation (Liu et al., 2024).
+dora.py: DoRA, Weight-Decomposed Low-Rank Adaptation (Liu et al., 2024).
 
 WHAT DoRA IS, AND WHY IT'S A REAL IMPROVEMENT ON LoRA
 -----------------------------------------------------
@@ -21,7 +21,7 @@ where ||V||_col is the L2 norm of each column (length = out_dim), and m is a
 trainable magnitude vector (length out_dim). This gives the optimizer an
 explicit, decoupled knob for "how big" vs "which way", which empirically closes
 much of the gap between LoRA and full fine-tuning. Being able to explain that
-decoupling -- and derive its gradient -- is a strong "I follow current research"
+decoupling, and derive its gradient, is a strong "I follow current research"
 signal.
 
 INITIALIZATION (so training starts as a no-op, like LoRA)
@@ -30,8 +30,8 @@ B starts at zero (so A@B = 0 => V = W), and m starts at the actual column norms
 of W. Then W' = ||W||_col * W / ||W||_col = W exactly. Fine-tuning begins as the
 base model and moves away smoothly.
 
-The backward is the interesting part -- the column normalization couples every
-element of a column -- so it's derived carefully below and gradient-checked in
+The backward is the interesting part. The column normalization couples every
+element of a column, so it's derived carefully below and gradient-checked in
 the tests. Trainable params: A, B, and m. The base W is frozen.
 """
 

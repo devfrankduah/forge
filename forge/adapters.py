@@ -1,5 +1,5 @@
 """
-adapters.py -- save, load, and hot-swap LoRA adapters, plus honest evaluation.
+adapters.py: save, load, and hot-swap LoRA adapters, plus honest evaluation.
 
 WHY THIS MATTERS (the production story)
 ---------------------------------------
@@ -12,12 +12,12 @@ you need per request. This module implements that lifecycle:
     load_adapters(model, path)      -> load them onto a frozen base
     swap-in is just load_adapters with a different file
 
-and, in the Crucible spirit of honest measurement:
+and, to measure the result honestly:
 
     perplexity(model, dataset, text)   -> exp(mean cross-entropy) on held-out text
 
 Perplexity is the standard language-model metric: loosely, "how many equally-
-likely choices is the model deciding among per token" -- lower is better. We
+likely choices is the model deciding among per token". Lower is better. We
 report it on a HELD-OUT slice so it measures generalization, not memorization.
 """
 
@@ -33,7 +33,7 @@ def _iter_head_adapters(model):
     The attributes are the adapters that `apply_lora` installs on each attention
     head: the low-rank factors (Aq,Bq,Av,Bv), plus the DoRA magnitude vectors
     (mq,mv) when the model was adapted with method='dora'. We detect DoRA by the
-    head type (not by attribute name -- a LoRA head reuses 'mq' internally as a
+    head type (not by attribute name: a LoRA head reuses 'mq' internally as a
     Matmul op after a forward pass, so a name check would misfire)."""
     from .adapt import DoRAHead
     for li, blk in enumerate(model.blocks):
@@ -52,7 +52,7 @@ def save_adapters(model, path):
     # Aq/Bq/Av/Bv, so building `arrays` would raise an opaque AttributeError
     # ("no attribute 'Aq'") before the `if not arrays` check could ever fire.
     # `_lora` is set only by apply_lora, making it the authoritative
-    # "adapters installed" signal -- detect its absence here.
+    # "adapters installed" signal, so detect its absence here.
     if not getattr(model, "_lora", False):
         raise ValueError("model has no LoRA adapters; call apply_lora first")
     arrays = {name: getattr(owner, attr) for name, owner, attr in _iter_head_adapters(model)}
@@ -82,7 +82,7 @@ def load_adapters(model, path):
 
 
 def adapter_nbytes(model):
-    """Total bytes of the adapter parameters -- how small a swappable adapter is."""
+    """Total bytes of the adapter parameters: how small a swappable adapter is."""
     return int(sum(getattr(owner, attr).nbytes
                    for _, owner, attr in _iter_head_adapters(model)))
 

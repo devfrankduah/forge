@@ -1,4 +1,4 @@
-# Forge -- LoRA fine-tuning from scratch. Self-contained; NumPy only.
+# Forge: LoRA fine-tuning from scratch. Self-contained; NumPy only.
 PY ?= python3
 
 .PHONY: demo compare web test

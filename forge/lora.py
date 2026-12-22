@@ -1,5 +1,5 @@
 """
-lora.py -- Low-Rank Adaptation (LoRA), implemented from scratch.
+lora.py: Low-Rank Adaptation (LoRA), implemented from scratch.
 
 WHAT LoRA IS, AND WHY IT'S EVERYWHERE
 -------------------------------------
@@ -10,7 +10,7 @@ now the default for adapting open models.
 
 The idea: freeze the original weight matrix W (in, out) and DON'T touch it.
 Instead, learn a small correction, and constrain that correction to be
-LOW-RANK -- the product of two thin matrices:
+LOW-RANK: the product of two thin matrices:
 
     A: (in, r)      B: (r, out)      with rank r much smaller than in/out
 
@@ -20,27 +20,27 @@ The adapted layer computes:
       + (x @ A @ B) * (alpha / r)     (the trainable low-rank update)
 
 Only A and B are trained. If in=out=512 and r=8, the full weight has 262,144
-numbers but the adapter has just 512*8 + 8*512 = 8,192 -- about 3%. That's the
+numbers but the adapter has just 512*8 + 8*512 = 8,192, about 3%. That's the
 whole win.
 
 WHY LOW-RANK IS A REASONABLE CONSTRAINT
 ---------------------------------------
 The hypothesis behind LoRA is that the *change* a model needs to adapt to a new
-task has low "intrinsic rank" -- it lives in a small subspace, even though the
+task has low "intrinsic rank": it lives in a small subspace, even though the
 weights themselves are full-rank. Empirically that holds surprisingly well, and
 it's why a rank-8 adapter can recover most of the quality of a full fine-tune.
 
 TWO INITIALIZATION DETAILS THAT MATTER
 --------------------------------------
 - B is initialized to ZERO, A to small random. So at the start A@B = 0, meaning
-  the adapted model is EXACTLY the base model -- fine-tuning begins as a no-op
+  the adapted model is EXACTLY the base model, so fine-tuning begins as a no-op
   and moves away smoothly. Initializing both randomly would jolt the model with
   a large random perturbation before training even starts.
 - The alpha/r scaling decouples the learning rate from the choice of rank, so
   you can change r without re-tuning everything.
 
 The backward pass is derived and gradient-checked (see gradcheck.py). Because
-the base W is frozen, we never need dW -- only dA, dB, and the dx needed to
+the base W is frozen, we never need dW, only dA, dB, and the dx needed to
 propagate gradients to earlier layers.
 """
 
@@ -52,12 +52,12 @@ import numpy as np
 class LoRALinear:
     """A frozen linear layer y = x@W with a trainable low-rank adapter.
 
-    W_frozen: the base weight (in, out). Treated as a constant -- never updated.
+    W_frozen: the base weight (in, out). Treated as a constant, never updated.
     rank r, alpha: adapter size and scaling.
     """
 
     def __init__(self, W_frozen, rank=4, alpha=8.0, seed=0):
-        self.W = W_frozen                       # frozen base (in, out) -- NOT trained
+        self.W = W_frozen                       # frozen base (in, out), NOT trained
         self.in_dim, self.out_dim = W_frozen.shape
         self.r = rank
         self.alpha = alpha
@@ -71,7 +71,7 @@ class LoRALinear:
     def forward(self, x):
         # x: (..., in). Cache what backward needs.
         self.x = x
-        self.xA = x @ self.A                    # (..., r)  -- the "down" projection
+        self.xA = x @ self.A                    # (..., r): the "down" projection
         base = x @ self.W                       # frozen path
         update = (self.xA @ self.B) * self.scaling   # low-rank "up" projection
         return base + update
@@ -118,7 +118,7 @@ class LoRALinear:
 
     def merged_weight(self):
         """The effective weight W + scaling*A@B. Merging LoRA back into the base
-        (so inference has zero overhead) is a real deployment step -- being able
+        (so inference has zero overhead) is a real deployment step. Being able
         to do it shows you understand that LoRA adds no inference cost once
         merged."""
         return self.W + (self.A @ self.B) * self.scaling

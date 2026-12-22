@@ -1,5 +1,5 @@
 """
-quant.py -- QLoRA-style quantization of the frozen base weights.
+quant.py: QLoRA-style quantization of the frozen base weights.
 
 THE MEMORY PROBLEM QLoRA SOLVES
 -------------------------------
@@ -14,7 +14,7 @@ The key correctness idea: the base is FROZEN, so we never backprop into it. We
 only ever need its VALUE in the forward pass. So we can store it quantized and
 dequantize on the fly for the matmul; the adapter gradients are unaffected by
 how we happen to store a constant. And because the adapters are trained ON TOP
-of the quantized base, they can partly compensate for the quantization error --
+of the quantized base, they can partly compensate for the quantization error,
 another reason QLoRA works as well as it does.
 
 WHAT WE IMPLEMENT
@@ -26,7 +26,7 @@ Symmetric per-column int8 quantization:
     dequant: W_hat[:,j] = q[:,j] * scale_j
 
 Per-column (rather than one scale for the whole matrix) keeps error low when
-columns have very different magnitudes -- a standard, cheap improvement. int8 is
+columns have very different magnitudes. It's a standard, cheap improvement. int8 is
 4x smaller than float32, which we measure and report. (Real QLoRA uses 4-bit
 NF4 for 8x; the principle is identical, the bit-packing is just fiddlier.)
 """
@@ -77,7 +77,7 @@ class QuantizedLoRALinear:
 
     Only the base storage differs from LoRALinear: we hold (q, scale) instead of
     a float W, and dequantize for the forward pass. Adapters (A, B) are full
-    precision and train exactly as before -- their gradients don't depend on how
+    precision and train exactly as before: their gradients don't depend on how
     the frozen base is stored. This is the essence of QLoRA.
     """
 
@@ -103,7 +103,7 @@ class QuantizedLoRALinear:
         return base + (self.xA @ self.B) * self.scaling
 
     def backward(self, dy):
-        # Identical adapter math to LoRALinear.backward -- the ONLY difference is
+        # Identical adapter math to LoRALinear.backward. The ONLY difference is
         # that the frozen base is dequantized (self._W()) instead of stored as a
         # float. Because the base is a constant either way, quantizing it does
         # not change the adapter gradients at all. That is the QLoRA insight.
@@ -121,7 +121,7 @@ class QuantizedLoRALinear:
         return [(self.A, self.dA), (self.B, self.dB)]
 
     def memory_report(self):
-        """(quantized_bytes, float_bytes) for the frozen base -- the headline
+        """(quantized_bytes, float_bytes) for the frozen base: the headline
         memory saving from quantization."""
         return (bytes_int8(self.in_dim, self.out_dim),
                 bytes_of(np.empty((self.in_dim, self.out_dim), np.float32)))

@@ -1,5 +1,5 @@
 """
-demo.py -- the whole Forge story in one run.
+demo.py: the whole Forge story in one run.
 
     python -m forge.demo
 
@@ -10,7 +10,7 @@ style of text, and (4) shows honest before/after evidence: the parameter count
 fine-tuned model, and a check that the base weights never changed.
 
 The point: adapt a pretrained model to a new task by training ~a few percent of
-the parameters, with the base provably untouched -- the core value of LoRA.
+the parameters, with the base provably untouched. That's the core value of LoRA.
 """
 
 from __future__ import annotations
@@ -62,7 +62,7 @@ def main(method="lora"):
     label = method.upper()
     ds = _shared_dataset()
     print("=" * 62)
-    print("STEP 1 — pretrain a base model on STYLE A (cat/dog/sun)")
+    print("STEP 1: pretrain a base model on STYLE A (cat/dog/sun)")
     print("=" * 62)
     base = GPT(vocab_size=ds.vocab_size, d_model=64, n_heads=4, n_layers=2,
                block_size=32, seed=0, arch="gpt2")
@@ -74,7 +74,7 @@ def main(method="lora"):
 
     print()
     print("=" * 62)
-    print(f"STEP 2 — freeze base, attach {label}, fine-tune on STYLE B (Shakespeare)")
+    print(f"STEP 2: freeze base, attach {label}, fine-tune on STYLE B (Shakespeare)")
     print("=" * 62)
     apply_lora(base, rank=4, alpha=8.0, method=method)
     trainable, total = count_params(base)
@@ -86,7 +86,7 @@ def main(method="lora"):
 
     print()
     print("=" * 62)
-    print("STEP 3 — honest before/after")
+    print("STEP 3: honest before/after")
     print("=" * 62)
     print(f"base model (trained on A) sample:  {base_sample!r}")
     print(f"{label}-tuned (adapted to B) sample:  {tuned_sample!r}")

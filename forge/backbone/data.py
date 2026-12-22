@@ -1,7 +1,7 @@
 # Vendored into Forge so the project is self-contained (no external
 # dependency). Same code as the companion Glassbox project. NumPy only.
 """
-data.py + train.py combined -- a character-level dataset and the training loop.
+data.py + train.py combined: a character-level dataset and the training loop.
 
 We train on plain text at the CHARACTER level: the vocabulary is just the set
 of distinct characters, each mapped to an integer. It's the simplest possible
@@ -10,7 +10,7 @@ show real progress on a CPU in minutes. The model's job: given a run of
 characters, predict the next one.
 
 `generate()` samples from the trained model one character at a time, feeding
-each prediction back in -- this is exactly how GPT produces text, just tiny.
+each prediction back in. This is exactly how GPT produces text, just tiny.
 """
 
 from __future__ import annotations
@@ -92,7 +92,7 @@ def generate_cached(model, dataset, prompt, n_new, seed=0, temperature=1.0):
     We first "prime" the cache by feeding the prompt tokens one at a time, then
     generate new tokens, each attending over the cache instead of recomputing
     the whole sequence. With temperature and identical seeding, this produces
-    the SAME text as generate() -- the cache is a speed optimization, not a
+    the SAME text as generate(): the cache is a speed optimization, not a
     behavior change (verified in the tests). This mirrors how real LLM serving
     works."""
     rng = np.random.default_rng(seed)
