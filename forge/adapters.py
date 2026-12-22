@@ -25,6 +25,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from .backbone.attention import GroupedQueryAttention
+
 
 def _iter_head_adapters(model):
     """Yield (name, owner, attr) for every adapter parameter in the model, with
@@ -34,9 +36,16 @@ def _iter_head_adapters(model):
     head: the low-rank factors (Aq,Bq,Av,Bv), plus the DoRA magnitude vectors
     (mq,mv) when the model was adapted with method='dora'. We detect DoRA by the
     head type (not by attribute name: a LoRA head reuses 'mq' internally as a
-    Matmul op after a forward pass, so a name check would misfire)."""
+    Matmul op after a forward pass, so a name check would misfire).
+
+    A grouped-query attention layer has no per-head projections, so apply_lora
+    puts one set of adapters on the whole layer; those are named L{i}_{attr}."""
     from .adapt import DoRAHead
     for li, blk in enumerate(model.blocks):
+        if isinstance(blk.attn, GroupedQueryAttention):
+            for attr in ("Aq", "Bq", "Av", "Bv"):
+                yield f"L{li}_{attr}", blk.attn, attr
+            continue
         for hi, head in enumerate(blk.attn.heads):
             names = ["Aq", "Bq", "Av", "Bv"]
             if isinstance(head, DoRAHead):
@@ -59,7 +68,9 @@ def save_adapters(model, path):
     if not arrays:
         raise ValueError("model has no LoRA adapters; call apply_lora first")
     # store the config too, so a loader can sanity-check compatibility
-    meta = np.array([len(model.blocks), len(model.blocks[0].attn.heads)], dtype=np.int64)
+    first = model.blocks[0].attn
+    n_heads = first.n_heads if isinstance(first, GroupedQueryAttention) else len(first.heads)
+    meta = np.array([len(model.blocks), n_heads], dtype=np.int64)
     np.savez(path, __meta__=meta, **arrays)
     return path
 

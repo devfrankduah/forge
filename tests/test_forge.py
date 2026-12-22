@@ -1042,6 +1042,39 @@ def test_smoke_entrypoints_import_and_run():
     assert len(hist2) == 1 and np.isfinite(hist2[0])
 
 
+# ---------------------------------------------------------------------------
+# 16. Adapter save / load on a grouped-query attention backbone
+# ---------------------------------------------------------------------------
+
+def test_gqa_adapter_save_load_restores_outputs():
+    # apply_lora adapts GQA backbones, so save/load must handle them too. A GQA
+    # layer carries one set of layer-level adapters and has no .heads list.
+    # Swapping a saved adapter back in must reproduce the adapted outputs
+    # exactly, and the adapter's size must be its trainable count in float32.
+    import tempfile
+    from forge.adapters import save_adapters, load_adapters, adapter_nbytes
+    ds = CharDataset("to be or not to be " * 30, block_size=16)
+    m = _gqa_base(ds.vocab_size)
+    apply_lora(m, rank=2, alpha=4.0)
+    rng = np.random.default_rng(0)
+    for blk in m.blocks:
+        blk.attn.Bq = (rng.standard_normal(blk.attn.Bq.shape) * 0.1).astype(np.float32)
+        blk.attn.Bv = (rng.standard_normal(blk.attn.Bv.shape) * 0.1).astype(np.float32)
+    x, _ = ds.get_batch(2, rng)
+    adapted, _ = m.forward(x)
+    trainable, _ = count_params(m)
+    assert adapter_nbytes(m) == 4 * trainable
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "gqa.npz")
+        save_adapters(m, p)
+        for blk in m.blocks:
+            blk.attn.Bq = np.zeros_like(blk.attn.Bq)
+            blk.attn.Bv = np.zeros_like(blk.attn.Bv)
+        assert not np.allclose(m.forward(x)[0], adapted)
+        assert load_adapters(m, p) == 4 * len(m.blocks)
+    assert np.array_equal(m.forward(x)[0], adapted)
+
+
 if __name__ == "__main__":
 
 
