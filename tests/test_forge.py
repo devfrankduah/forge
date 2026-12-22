@@ -290,6 +290,21 @@ def test_quantized_lora_gradients_unaffected():
         ql.A = AA; return float(np.sum(ql.forward(x) * w))
     ql.forward(x); ql.backward(w)
     assert rel_error(ql.dA, numerical_grad(fA, A0.copy())) < 1e-4
+    ql.A = A0
+    B0 = ql.B.copy()
+    def fB(BB):
+        ql.B = BB; return float(np.sum(ql.forward(x) * w))
+    ql.forward(x); ql.backward(w)
+    assert rel_error(ql.dB, numerical_grad(fB, B0.copy())) < 1e-4
+    ql.B = B0
+    # The same adapters on a float layer that holds the dequantized weight get
+    # the same gradients: storing the frozen base as int8 changes nothing else.
+    from forge.quant import dequantize_int8
+    lora = LoRALinear(dequantize_int8(ql.q, ql.scale).astype(np.float64), rank=R, alpha=4.0)
+    lora.A, lora.B = ql.A, ql.B
+    ql.forward(x); dx_q = ql.backward(w)
+    lora.forward(x); dx_f = lora.backward(w)
+    assert np.allclose(dx_q, dx_f) and np.allclose(ql.dA, lora.dA) and np.allclose(ql.dB, lora.dB)
 
 def test_quantization_saves_memory():
     from forge.quant import QuantizedLoRALinear
