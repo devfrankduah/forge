@@ -1164,6 +1164,32 @@ def test_merged_adapter_head_matches_unmerged():
                 (Head.__name__, rope is not None)
 
 
+# ---------------------------------------------------------------------------
+# 19. DoRA's magnitude really is each column's length
+# ---------------------------------------------------------------------------
+
+def test_dora_magnitude_times_direction_rebuilds_weight():
+    # DoRA splits a weight into a length per column (m) and a direction with
+    # unit-length columns. At init, m is the base's column norms, the
+    # direction is W / m, and m times the direction rebuilds W. After
+    # training moves A, B and m, every column of the merged weight must still
+    # have length exactly m_j and point along V = W + s*A@B.
+    from forge.dora import DoRALinear
+    rng = np.random.default_rng(0)
+    W = rng.standard_normal((6, 5))
+    d = DoRALinear(W, rank=2, alpha=4.0, seed=1)
+    direction = W / d.m
+    assert np.allclose(np.linalg.norm(direction, axis=0), 1.0, atol=1e-6)
+    assert np.allclose(d.merged_weight(), W, atol=1e-6)
+    d.A = d.A.astype(np.float64)
+    d.B = rng.standard_normal((2, 5)) * 0.5
+    d.m = d.m.astype(np.float64) * rng.uniform(0.5, 2.0, 5)
+    Wp = d.merged_weight()
+    assert np.allclose(np.linalg.norm(Wp, axis=0), d.m, rtol=1e-6)
+    V = W + d.scaling * d.A @ d.B
+    assert np.allclose(Wp / d.m, V / np.linalg.norm(V, axis=0), atol=1e-6)
+
+
 if __name__ == "__main__":
 
 
