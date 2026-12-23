@@ -21,7 +21,7 @@ text that never mentions either. Two things vary here:
   scale (alpha / rank) matches the rank-4, alpha-8 run in behavior_shift.py.
   16 is the full rank of each head's Q and V projections in this model.
 
-Every configuration is fine-tuned from the same base with three seeds. At
+Every configuration is fine-tuned from the same base with ten seeds. At
 each checkpoint the behavior is sampled 200 times, and each seed's count gets
 a 95% Wilson interval, which covers sampling noise only. The spread between
 seeds is reported next to it, because near the break it is much larger.
@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import itertools
 import time
 
 import numpy as np
@@ -45,7 +46,8 @@ from .behavior_shift import (N_SAMPLES, _eval_loss, _train, base_corpus, exact_p
 # behavior_shift.py ran to 800 steps, but every run there had lost the behavior
 # by step 50, and 200 keeps each study inside a 20-minute budget on 2 threads
 STEPS = (0, 10, 20, 50, 100, 200)
-SEEDS = (0, 1, 2)
+# seeds 0 to 2 are the three runs the first version of this study reported
+SEEDS = tuple(range(10))
 LR = 3e-3
 WITH_FACT, WITHOUT_FACT = "base text", "base text without the fact"
 STUDIES = {
@@ -108,14 +110,25 @@ def run_study(study, setup, seeds=SEEDS, steps=STEPS, n=N_SAMPLES):
     return out
 
 
+def permutation_p_value(a, b):
+    """One-sided exact permutation test over seeds: of all the ways to split
+    the runs in a and b into groups of len(a) and len(b), the share whose
+    first group adds up to at least sum(a). Small means a's runs really do
+    score higher than b's, beyond what the seed-to-seed spread explains."""
+    pooled = list(a) + list(b)
+    observed = sum(a)
+    splits = list(itertools.combinations(pooled, len(a)))
+    return sum(sum(group) >= observed for group in splits) / len(splits)
+
+
 def table(results):
-    """One row per configuration and checkpoint: every seed's count, the
-    widest Wilson half-width among them, the spread between seeds, and the
-    mean losses."""
-    lines = ["| Fine-tune | Replay | Replayed text | Steps | \"kiwi\" in 200, per seed "
+    """One row per configuration and checkpoint: every seed's count, their
+    mean, the widest Wilson half-width among them, the spread between seeds,
+    and the mean losses."""
+    lines = ["| Fine-tune | Replay | Replayed text | Steps | \"kiwi\" in 200, per seed | Mean "
              "| Widest 95% Wilson half-width, points | Spread between seeds, points "
              "| Loss on new text | Loss on base text |",
-             "| --------- | -----: | ------------- | ----: | ----------------------- "
+             "| --------- | -----: | ------------- | ----: | ----------------------- | ---: "
              "| ------------------: | -------------------: | ---------------: "
              "| ----------------: |"]
     for (label, replay, source), per_seed in results.items():
@@ -126,7 +139,7 @@ def table(results):
             rates = [r["k"] / r["n"] for r in rows]
             lines.append(
                 f"| {label} | {100 * replay:.0f}% | {source if replay else 'none'} | {step} "
-                f"| {', '.join(map(str, ks))} | "
+                f"| {', '.join(map(str, ks))} | {np.mean(ks):.1f} | "
                 f"{100 * half:.0f} | {100 * (max(rates) - min(rates)):.0f} | "
                 f"{np.mean([r['new_loss'] for r in rows]):.2f} | "
                 f"{np.mean([r['base_loss'] for r in rows]):.2f} |")

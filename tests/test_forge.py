@@ -1450,6 +1450,13 @@ def test_no_replay_draws_the_same_windows_as_before():
     assert np.array_equal(plain.seen[0][:, 0], first)     # the draws it made before replay
 
 
+def test_permutation_p_value_counts_splits_over_seeds():
+    p = forgetting.permutation_p_value
+    assert p([1, 2, 3], [0, 0, 0]) == 1 / 20      # only its own split of the 20 reaches 6
+    assert p([3, 0], [1, 2]) == 4 / 6             # sums of the 6 splits: 3 4 5 1 2 3
+    assert p([0, 0, 0], [1, 2, 3]) == 1.0 and p([0, 0], [0, 0]) == 1.0
+
+
 def test_forgetting_study_shapes_ranks_and_table():
     setup = pretrain(steps=10)
     base_head = setup[0].blocks[0].attn.heads[0]
@@ -1499,6 +1506,7 @@ def test_forgetting_study_shapes_ranks_and_table():
         (r, forgetting.WITH_FACT) for r in (0.0, 0.05, 0.2)}
     assert {(e[1], e[3], e[4]) for e in forgetting.STUDIES["clean-replay"]} == {
         (m, r, forgetting.WITHOUT_FACT) for m in ("full", "lora") for r in (0.05, 0.2)}
+    assert forgetting.SEEDS == tuple(range(10))           # 0 to 2 are the first version's
     seed_rows = []
     for k, new_loss, base_loss in ((1, 1.0, 2.0), (4, 2.0, 3.0)):
         lo, hi = wilson_interval(k, 10)
@@ -1510,8 +1518,8 @@ def test_forgetting_study_shapes_ranks_and_table():
                              ("LoRA r=1", 0.0, forgetting.WITH_FACT): seed_rows})
     assert text.count("\n") == 3
     assert text.splitlines()[-2] == (f"| LoRA r=16 | 20% | base text without the fact | 3 "
-                                     f"| 1, 4 | {100 * half:.0f} | 30 | 1.50 | 2.50 |")
-    assert text.splitlines()[-1].startswith("| LoRA r=1 | 0% | none | 3 | 1, 4 | ")
+                                     f"| 1, 4 | 2.5 | {100 * half:.0f} | 30 | 1.50 | 2.50 |")
+    assert text.splitlines()[-1].startswith("| LoRA r=1 | 0% | none | 3 | 1, 4 | 2.5 |")
 
 
 if __name__ == "__main__":
