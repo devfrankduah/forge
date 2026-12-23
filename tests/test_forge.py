@@ -335,6 +335,8 @@ def test_adapter_save_load_roundtrip(tmp_path=None):
         for h in blk.attn.heads:
             h.Bq = np.random.default_rng(0).standard_normal(h.Bq.shape).astype(np.float32) * 0.1
     from forge.adapters import save_adapters, load_adapters
+    x, _ = ds.get_batch(2, np.random.default_rng(1))
+    adapted, _ = m.forward(x)
     d = tempfile.mkdtemp()
     p = os.path.join(d, "ad.npz")
     save_adapters(m, p)
@@ -343,8 +345,10 @@ def test_adapter_save_load_roundtrip(tmp_path=None):
     for blk in m.blocks:
         for h in blk.attn.heads:
             h.Bq = np.zeros_like(h.Bq)
+    assert not np.allclose(m.forward(x)[0], adapted)
     load_adapters(m, p)
-    assert np.allclose(m.blocks[0].attn.heads[0].Bq, before)
+    assert np.array_equal(m.blocks[0].attn.heads[0].Bq, before)
+    assert np.array_equal(m.forward(x)[0], adapted)       # the same outputs, bit for bit
 
 def test_perplexity_lower_after_adapting():
     from forge.adapters import perplexity
@@ -439,6 +443,8 @@ def test_dora_adapter_save_load_roundtrip():
             h.Bq = rng.standard_normal(h.Bq.shape).astype(np.float32) * 0.1
             h.mq = h.mq + 0.05
     from forge.adapters import save_adapters, load_adapters
+    x, _ = ds.get_batch(2, np.random.default_rng(1))
+    adapted, _ = m.forward(x)
     p = os.path.join(tempfile.mkdtemp(), "dora.npz")
     save_adapters(m, p)
     bq0 = m.blocks[0].attn.heads[0].Bq.copy()
@@ -447,8 +453,9 @@ def test_dora_adapter_save_load_roundtrip():
         for h in blk.attn.heads:
             h.Bq = np.zeros_like(h.Bq); h.mq = np.zeros_like(h.mq)
     load_adapters(m, p)
-    assert np.allclose(m.blocks[0].attn.heads[0].Bq, bq0)
-    assert np.allclose(m.blocks[0].attn.heads[0].mq, mq0)   # magnitude round-trips too
+    assert np.array_equal(m.blocks[0].attn.heads[0].Bq, bq0)
+    assert np.array_equal(m.blocks[0].attn.heads[0].mq, mq0)   # magnitude round-trips too
+    assert np.array_equal(m.forward(x)[0], adapted)            # the same outputs, bit for bit
 
 
 # ===========================================================================
