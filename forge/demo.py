@@ -70,7 +70,7 @@ def main(method="lora"):
 
     base_sample = generate(base, ds, "the ", 40, seed=1)
     # snapshot to prove the base never changes during fine-tuning
-    frozen_snapshot = base.blocks[0].attn.heads[0].Wq.copy()
+    frozen_snapshot = [(p, p.copy()) for p, _ in base.params_and_grads()]
 
     print()
     print("=" * 62)
@@ -91,7 +91,7 @@ def main(method="lora"):
     print(f"base model (trained on A) sample:  {base_sample!r}")
     print(f"{label}-tuned (adapted to B) sample:  {tuned_sample!r}")
     print()
-    unchanged = np.array_equal(frozen_snapshot, base.blocks[0].attn.heads[0].Wq)
+    unchanged = all(np.array_equal(p, saved) for p, saved in frozen_snapshot)
     print(f"base weights unchanged by fine-tuning? {unchanged}")
     print(f"adapters moved off their zero init?    "
           f"{not np.allclose(base.blocks[0].attn.heads[0].Bq, 0)}")

@@ -130,6 +130,16 @@ def _tiny_base(vocab, seed=0, arch="gpt2"):
     return GPT(vocab_size=vocab, d_model=32, n_heads=2, n_layers=2,
                block_size=16, seed=seed, arch=arch)
 
+
+def _base_snapshot(model):
+    """Every base array with a copy of it, taken before adapters go on. The
+    adapters share these arrays, so a write to one shows up here."""
+    return [(p, p.copy()) for p, _ in model.params_and_grads()]
+
+
+def _base_unchanged(snapshot):
+    return all(np.array_equal(p, saved) for p, saved in snapshot)
+
 def test_apply_lora_swaps_heads():
     ds = CharDataset("the cat sat on the mat " * 20, block_size=16)
     m = _tiny_base(ds.vocab_size)
@@ -145,16 +155,14 @@ def test_finetune_leaves_base_frozen():
     for _ in range(20):
         x, y = ds.get_batch(16, rng); m.forward(x, y); m.backward()
         opt.step(m.params_and_grads())
-    Wq0 = m.blocks[0].attn.heads[0].Wq.copy()
-    tok0 = m.tok_emb.copy()
+    base = _base_snapshot(m)
     apply_lora(m, rank=2, alpha=4.0)
     opt2 = Adam(lr=5e-3)
     for _ in range(30):
         x, y = ds.get_batch(16, rng); m.forward(x, y); m.backward()
         opt2.step(lora_params_and_grads(m))   # only adapters
-    # base weights identical; adapters moved
-    assert np.array_equal(Wq0, m.blocks[0].attn.heads[0].Wq)
-    assert np.array_equal(tok0, m.tok_emb)
+    # every base weight identical; adapters moved
+    assert _base_unchanged(base)
     assert not np.allclose(m.blocks[0].attn.heads[0].Bq, 0)
 
 def test_lora_finetune_reduces_loss():
@@ -389,15 +397,14 @@ def test_dora_finetune_leaves_base_frozen():
     for _ in range(20):
         x, y = ds.get_batch(16, rng); m.forward(x, y); m.backward()
         opt.step(m.params_and_grads())
-    Wq0 = m.blocks[0].attn.heads[0].Wq.copy()
-    tok0 = m.tok_emb.copy()
+    base = _base_snapshot(m)
     apply_lora(m, rank=2, alpha=4.0, method="dora")
     opt2 = Adam(lr=5e-3)
     for _ in range(30):
         x, y = ds.get_batch(16, rng); m.forward(x, y); m.backward()
         opt2.step(lora_params_and_grads(m))
-    assert np.array_equal(Wq0, m.blocks[0].attn.heads[0].Wq)
-    assert np.array_equal(tok0, m.tok_emb)
+    assert _base_unchanged(base)
+    assert not np.allclose(m.blocks[0].attn.heads[0].Bq, 0)
 
 def test_dora_finetune_reduces_loss():
     ds = CharDataset("to be or not to be that is the question " * 30, block_size=16)
@@ -899,10 +906,7 @@ def test_gqa_lora_finetune_leaves_base_frozen():
         for _ in range(20):
             x, y = ds.get_batch(16, rng); _, l = m.forward(x, y); m.backward()
             opt.step(m.params_and_grads()); losses.append(float(l))
-        Wq0 = m.blocks[0].attn.Wq.copy()
-        Wk0 = m.blocks[0].attn.Wk.copy()
-        Wo0 = m.blocks[0].attn.Wo.copy()
-        tok0 = m.tok_emb.copy()
+        base = _base_snapshot(m)
         # ...then LoRA-adapt and train ONLY the adapters.
         apply_lora(m, rank=2, alpha=4.0)
         opt2 = Adam(lr=5e-3)
@@ -914,11 +918,8 @@ def test_gqa_lora_finetune_leaves_base_frozen():
     assert np.isfinite(losses[-1])
     assert np.all(np.isfinite(m.blocks[0].attn.Bq))
     assert np.all(np.isfinite(m.blocks[0].attn.Av))
-    # base is byte-identical; only the adapters moved
-    assert np.array_equal(Wq0, m.blocks[0].attn.Wq)
-    assert np.array_equal(Wk0, m.blocks[0].attn.Wk)
-    assert np.array_equal(Wo0, m.blocks[0].attn.Wo)
-    assert np.array_equal(tok0, m.tok_emb)
+    # every base weight is byte-identical; only the adapters moved
+    assert _base_unchanged(base)
     assert not np.allclose(m.blocks[0].attn.Bq, 0)   # adapters moved off zero
 
 
