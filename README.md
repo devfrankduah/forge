@@ -71,7 +71,7 @@ All tests are in `tests/test_forge.py`.
 | The hand-written gradients for LoRA, DoRA and QLoRA match finite differences, layer by layer | `test_lora_input_gradient`, `test_lora_adapter_gradients`, `test_dora_gradients`, `test_quantized_lora_gradients_unaffected`, `test_lora_head_gradients`, `test_dora_head_gradients`, `test_gqa_lora_head_gradients` |
 | They also match through the whole model, for the gradients the optimizer actually receives | `test_model_adapter_gradients_match_finite_differences` |
 | A fresh adapter changes nothing: attaching it leaves every logit as it was | `test_lora_zero_init_is_noop`, `test_dora_zero_init_is_noop`, `test_fresh_adapters_leave_model_logits_unchanged` |
-| Fine-tuning moves only the adapters; every base weight stays bit-identical | `test_finetune_leaves_base_frozen`, `test_dora_finetune_leaves_base_frozen`, `test_gqa_lora_finetune_leaves_base_frozen` |
+| Fine-tuning moves only the adapters; every base weight stays bit-identical and in place, so no adapter can use a changed copy of it | `test_finetune_leaves_base_frozen`, `test_dora_finetune_leaves_base_frozen`, `test_gqa_lora_finetune_leaves_base_frozen`, `test_base_unchanged_catches_a_write_and_a_swapped_copy` |
 | Fine-tuning lowers the loss, and the perplexity on the text it was tuned on | `test_lora_finetune_reduces_loss`, `test_dora_finetune_reduces_loss`, `test_perplexity_lower_after_adapting` |
 | A merged adapter gives the same outputs as the frozen layer plus the adapter | `test_lora_merged_weight_matches_forward`, `test_dora_merged_matches_forward`, `test_merged_adapter_head_matches_unmerged` |
 | DoRA's magnitude vector is the length of each merged weight column | `test_dora_magnitude_times_direction_rebuilds_weight` |
@@ -140,7 +140,7 @@ points, against Wilson half-widths of at most 7) and the limits.
 | `forge/lora.py` | `LoRALinear`: one frozen linear layer with a LoRA adapter, its backward pass and `merged_weight` |
 | `forge/dora.py` | `DoRALinear`, plus `dora_compose` and `dora_grads`, which the attention head reuses |
 | `forge/quant.py` | per-column int8 quantization and `QuantizedLoRALinear`, a LoRA layer over an int8 base |
-| `forge/adapt.py` | the attention adapters (`LoRAHead`, `DoRAHead`, `LoRAGroupedQueryAttention`), `apply_lora`, `lora_params_and_grads` and `count_params` |
+| `forge/adapt.py` | the attention adapters (`LoRAHead`, `DoRAHead`, `LoRAGroupedQueryAttention`), `apply_lora`, `lora_params_and_grads`, `count_params`, and `snapshot_base` with `base_unchanged` for the frozen check |
 | `forge/adapters.py` | `save_adapters`, `load_adapters`, `adapter_nbytes` and `perplexity` |
 | `forge/demo.py`, `forge/compare_dora.py`, `forge/web.py` | the demo, the LoRA vs DoRA comparison and the dashboard |
 | `forge/behavior_shift.py` | the experiment on whether fine-tuning on unrelated text undoes a learned behavior |

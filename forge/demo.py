@@ -20,7 +20,7 @@ import numpy as np
 from .backbone.model import GPT
 from .backbone.data import CharDataset, train, generate
 from .backbone.optimizer import Adam
-from .adapt import apply_lora, lora_params_and_grads, count_params
+from .adapt import apply_lora, base_unchanged, count_params, lora_params_and_grads, snapshot_base
 
 
 # Two DISTINCT styles that share a character set, so the same vocabulary /
@@ -70,7 +70,7 @@ def main(method="lora"):
 
     base_sample = generate(base, ds, "the ", 40, seed=1)
     # snapshot to prove the base never changes during fine-tuning
-    frozen_snapshot = [(p, p.copy()) for p, _ in base.params_and_grads()]
+    frozen_snapshot = snapshot_base(base)
 
     print()
     print("=" * 62)
@@ -91,7 +91,7 @@ def main(method="lora"):
     print(f"base model (trained on A) sample:  {base_sample!r}")
     print(f"{label}-tuned (adapted to B) sample:  {tuned_sample!r}")
     print()
-    unchanged = all(np.array_equal(p, saved) for p, saved in frozen_snapshot)
+    unchanged = base_unchanged(base, frozen_snapshot)
     print(f"base weights unchanged by fine-tuning? {unchanged}")
     print(f"adapters moved off their zero init?    "
           f"{not np.allclose(base.blocks[0].attn.heads[0].Bq, 0)}")

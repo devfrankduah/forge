@@ -510,3 +510,43 @@ def count_params(model: GPT):
         total += _norm_size(blk.ln1) + _norm_size(blk.ln2)
         total += _ff_size(blk.ff)
     return trainable, total
+
+
+def snapshot_base(model) -> list:
+    """For each of model's weights: the attribute paths that reach it, the
+    array, and a copy of it. Take it before apply_lora; the adapters share
+    these arrays, so base_unchanged(model, snapshot) can check them after
+    fine-tuning."""
+    weights = {id(p): p for p, _ in model.params_and_grads()}
+    paths = {}
+    for path, p in _arrays_by_path(model, "model", set()):
+        if id(p) in weights:
+            paths.setdefault(id(p), []).append(path)
+    if len(paths) != len(weights):
+        raise ValueError("a weight isn't reachable through the model's attributes")
+    return [(tuple(paths[key]), p, p.copy()) for key, p in weights.items()]
+
+
+def base_unchanged(model, snapshot) -> bool:
+    """True when every weight in snapshot has its old values and is still the
+    array at each of its paths the model still has (an adapter may drop an
+    alias such as a head's mq, but not keep a path with a changed copy), and
+    at least one of them."""
+    live = dict(_arrays_by_path(model, "model", set()))
+    return all(np.array_equal(p, saved)
+               and any(path in live for path in paths)
+               and all(live[path] is p for path in paths if path in live)
+               for paths, p, saved in snapshot)
+
+
+def _arrays_by_path(obj, path, seen):
+    """(attribute path, array) for every NumPy array reachable from obj."""
+    if isinstance(obj, np.ndarray):
+        yield path, obj
+    elif isinstance(obj, (list, tuple)):
+        for i, item in enumerate(obj):
+            yield from _arrays_by_path(item, f"{path}[{i}]", seen)
+    elif hasattr(obj, "__dict__") and id(obj) not in seen:
+        seen.add(id(obj))
+        for name, value in vars(obj).items():
+            yield from _arrays_by_path(value, f"{path}.{name}", seen)
