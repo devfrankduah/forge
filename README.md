@@ -70,10 +70,11 @@ All tests are in `tests/test_forge.py`.
 | Fine-tuning lowers the loss, and the perplexity on the new style | `test_lora_finetune_reduces_loss`, `test_dora_finetune_reduces_loss`, `test_perplexity_lower_after_adapting` |
 | A merged adapter gives the same outputs as the frozen layer plus the adapter | `test_lora_merged_weight_matches_forward`, `test_dora_merged_matches_forward`, `test_merged_adapter_head_matches_unmerged` |
 | DoRA's magnitude vector is the length of each merged weight column | `test_dora_magnitude_times_direction_rebuilds_weight` |
-| On compare_dora's task, DoRA ends at about half LoRA's error (0.33 vs 0.63) | `test_dora_beats_lora_on_the_compare_task` |
+| On compare_dora's task, DoRA ends at about half LoRA's error (0.33 vs 0.63, each pinned to within 0.01) | `test_dora_beats_lora_on_the_compare_task` |
 | int8 storage is about 4x smaller, and every weight comes back within half a quantization step | `test_quantization_saves_memory`, `test_int8_error_within_half_a_step` |
 | Adapters learn over an int8 base exactly as over the float weights, and can absorb part of the rounding error | `test_quantized_lora_gradients_unaffected`, `test_qlora_adapters_reduce_quantization_error` |
 | The parameter count includes every base parameter, not just attention | `test_param_count_total_is_complete` |
+| The demo trains 5,120 of its 104,064 parameters (4.9%) and prints that every base weight is unchanged, as quoted above | `test_demo_prints_the_counts_and_frozen_check_the_readme_quotes` |
 | Saved adapters reload exactly, on multi-head and grouped-query models | `test_adapter_save_load_roundtrip`, `test_dora_adapter_save_load_roundtrip`, `test_gqa_adapter_save_load_restores_outputs` |
 | The dashboard's "base" output, made by zeroing the adapters, is the real base output | `test_zeroing_adapters_recovers_base_output` |
 | The behavior-shift experiment's intervals are correct Wilson intervals, its sampled rates agree with exact probabilities, and every run starts from the same base | `test_wilson_interval_matches_closed_forms`, `test_sampled_rate_agrees_with_exact_probability`, `test_behavior_shift_starts_every_run_from_the_same_base` |

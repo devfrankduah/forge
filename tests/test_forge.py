@@ -1323,8 +1323,26 @@ def test_dora_beats_lora_on_the_compare_task():
     from forge.compare_dora import run
     lora, dora, lora_hist, dora_hist, m_before = run()
     assert dora_hist[-1] < 0.6 * lora_hist[-1]
+    # 0.6346 and 0.3294 here; within 0.01 so a different NumPy build's float32
+    # rounding can't fail it, while a real change to either method still does.
+    assert abs(lora_hist[-1] - 0.63) < 0.01, lora_hist[-1]
+    assert abs(dora_hist[-1] - 0.33) < 0.01, dora_hist[-1]
     assert np.linalg.norm(dora.m - m_before) > 0.1 * np.linalg.norm(m_before)
     assert dora.n_trainable() == lora.n_trainable() + dora.m.size
+
+
+def test_demo_prints_the_counts_and_frozen_check_the_readme_quotes():
+    # The README quotes the demo's parameter counts and its frozen-base line.
+    # The two samples it prints come from one run and aren't pinned.
+    import contextlib
+    import io
+    from forge import demo
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        demo.main()
+    text = out.getvalue()
+    assert "training 5120 adapter params out of 104064 (4.9% of the model)" in text
+    assert "base weights unchanged by fine-tuning? True" in text
 
 
 # --------------------------------------------------------------------------
