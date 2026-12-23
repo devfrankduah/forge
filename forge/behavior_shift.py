@@ -60,13 +60,16 @@ def wilson_interval(k, n, z=Z95):
     return max(0.0, centre - half), min(1.0, centre + half)
 
 
-def base_corpus(n_sentences=300, seed=0):
-    """Filler sentences in random order, with the fact in about one in four."""
+def base_corpus(n_sentences=300, seed=0, with_fact=True):
+    """Filler sentences in random order, with the fact in about one in four.
+    with_fact=False leaves the fact sentences out and keeps the same filler in
+    the same order."""
     rng = np.random.default_rng(seed)
     out = []
     for _ in range(n_sentences):
         if rng.random() < 0.25:
-            out.append(PROMPT + TARGET)
+            if with_fact:
+                out.append(PROMPT + TARGET)
         else:
             out.append(FILLER[int(rng.integers(len(FILLER)))])
     return " ".join(out) + " "

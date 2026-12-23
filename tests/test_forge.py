@@ -1458,15 +1458,25 @@ def test_forgetting_study_shapes_ranks_and_table():
 
     def recording_train(model, data, steps, *args, replay_data=None, replay=0.0):
         calls.append((data is setup[3], replay_data is setup[2], replay, steps))
+        replayed.append(replay_data)
         real_train(model, data, steps, *args, replay_data=replay_data, replay=replay)
 
+    replayed = []
     forgetting._train = recording_train
     try:
         rows = forgetting.run_config(setup, "lora", 16, 0.2, seed=0, steps=(0, 3), n=10)
+        forgetting.run_config(setup, "full", None, 0.05, seed=0, steps=(2,), n=10,
+                              source=forgetting.WITHOUT_FACT)
     finally:
         forgetting._train = real_train
     # trains on the new text, replaying the base corpus, in step-count increments
-    assert calls == [(True, True, 0.2, 0), (True, True, 0.2, 3)]
+    assert calls[:2] == [(True, True, 0.2, 0), (True, True, 0.2, 3)]
+    # clean replay draws from the base corpus with every fact sentence taken out
+    assert calls[2] == (True, False, 0.05, 2)
+    ds = setup[1]
+    clean = ds.decode(replayed[2])
+    assert clean == base_corpus(with_fact=False) == base_corpus().replace(PROMPT + TARGET + " ", "")
+    assert TARGET not in clean and "pet" not in clean and clean.count(" ") > 200
     assert [r["steps"] for r in rows] == [0, 3]
     assert np.array_equal(before, base_head.Wq)           # fine-tunes a copy
     rows_r1 = forgetting.run_config(setup, "lora", 1, 0.0, seed=0, steps=(0,), n=10)
@@ -1485,7 +1495,10 @@ def test_forgetting_study_shapes_ranks_and_table():
         assert head.r == rank and head.Aq.shape == (64, rank) and head.scaling == 2.0
     labels = {label for label, *_ in forgetting.STUDIES["rank"]}
     assert labels == {"LoRA r=1", "LoRA r=4", "LoRA r=16"}
-    assert {r for *_, r in forgetting.STUDIES["replay"]} == {0.0, 0.05, 0.2}
+    assert {(e[3], e[4]) for e in forgetting.STUDIES["replay"]} == {
+        (r, forgetting.WITH_FACT) for r in (0.0, 0.05, 0.2)}
+    assert {(e[1], e[3], e[4]) for e in forgetting.STUDIES["clean-replay"]} == {
+        (m, r, forgetting.WITHOUT_FACT) for m in ("full", "lora") for r in (0.05, 0.2)}
     seed_rows = []
     for k, new_loss, base_loss in ((1, 1.0, 2.0), (4, 2.0, 3.0)):
         lo, hi = wilson_interval(k, 10)
@@ -1493,10 +1506,12 @@ def test_forgetting_study_shapes_ranks_and_table():
                                new_loss=new_loss, base_loss=base_loss)])
     half = (wilson_interval(4, 10)[1] - wilson_interval(4, 10)[0]) / 2   # the wider one
     assert half > (wilson_interval(1, 10)[1] - wilson_interval(1, 10)[0]) / 2
-    text = forgetting.table({("LoRA r=16", 0.2): seed_rows})
-    assert text.count("\n") == 2
-    assert text.splitlines()[-1] == (f"| LoRA r=16 | 20% | 3 | 1, 4 | {100 * half:.0f} "
-                                     "| 30 | 1.50 | 2.50 |")
+    text = forgetting.table({("LoRA r=16", 0.2, forgetting.WITHOUT_FACT): seed_rows,
+                             ("LoRA r=1", 0.0, forgetting.WITH_FACT): seed_rows})
+    assert text.count("\n") == 3
+    assert text.splitlines()[-2] == (f"| LoRA r=16 | 20% | base text without the fact | 3 "
+                                     f"| 1, 4 | {100 * half:.0f} | 30 | 1.50 | 2.50 |")
+    assert text.splitlines()[-1].startswith("| LoRA r=1 | 0% | none | 3 | 1, 4 | ")
 
 
 if __name__ == "__main__":
