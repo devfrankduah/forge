@@ -40,7 +40,7 @@ import numpy as np
 
 from .adapt import apply_lora, lora_params_and_grads
 from .backbone.optimizer import Adam
-from .behavior_shift import (N_SAMPLES, _eval_loss, _train, base_corpus, exact_probability,
+from .behavior_shift import (N_SAMPLES, PROMPT, TARGET, _eval_loss, _train, exact_probability,
                              pretrain, sample_rate, wilson_interval)
 
 # behavior_shift.py ran to 800 steps, but every run there had lost the behavior
@@ -62,9 +62,12 @@ STUDIES = {
 
 def replay_text(setup, source):
     """The encoded text replay draws from: the base corpus, or the base corpus
-    with the fact sentences taken out."""
+    with the fact sentences taken out. Both come from the setup's own base
+    text, so they match whatever corpus pretrain() trained on."""
     base, ds, base_data, new_data = setup
-    return base_data if source == WITH_FACT else ds.encode(base_corpus(with_fact=False))
+    if source == WITH_FACT:
+        return base_data
+    return ds.encode(ds.decode(base_data).replace(PROMPT + TARGET + " ", ""))
 
 
 def fine_tune_copy(base, method, rank, seed):

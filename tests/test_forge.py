@@ -1484,6 +1484,10 @@ def test_forgetting_study_shapes_ranks_and_table():
     clean = ds.decode(replayed[2])
     assert clean == base_corpus(with_fact=False) == base_corpus().replace(PROMPT + TARGET + " ", "")
     assert TARGET not in clean and "pet" not in clean and clean.count(" ") > 200
+    # taken from the setup's own base text, not a fresh call to base_corpus()
+    other = (setup[0], ds, ds.encode(base_corpus(n_sentences=60, seed=3)), setup[3])
+    assert ds.decode(forgetting.replay_text(other, forgetting.WITHOUT_FACT)) == base_corpus(
+        n_sentences=60, seed=3, with_fact=False)
     assert [r["steps"] for r in rows] == [0, 3]
     assert np.array_equal(before, base_head.Wq)           # fine-tunes a copy
     rows_r1 = forgetting.run_config(setup, "lora", 1, 0.0, seed=0, steps=(0,), n=10)
