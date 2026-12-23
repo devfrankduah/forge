@@ -1,5 +1,6 @@
 # Vendored into Forge so the project is self-contained (no external
-# dependency). Same code as the companion Glassbox project. NumPy only.
+# dependency). Copied from the companion Glassbox project in July 2026; the
+# README says how the two have diverged since. NumPy only.
 """
 model.py: assemble the full transformer from verified parts.
 

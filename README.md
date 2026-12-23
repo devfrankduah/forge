@@ -10,9 +10,14 @@ forward and backward pass is written by hand and checked against numerical
 gradients. Forge freezes a small transformer, trains adapters on its attention
 layers, and checks that the frozen weights never change.
 
-The transformer it adapts lives in `forge.backbone`. It's the same from-scratch
-architecture as [glassbox](https://github.com/devfrankduah/glassbox), copied in
-so forge runs on its own with nothing to install but NumPy.
+The transformer it adapts lives in `forge.backbone`, a copy of
+[glassbox](https://github.com/devfrankduah/glassbox)'s code from when forge
+started in July 2026, so forge runs on its own with nothing to install but
+NumPy. glassbox has changed since: it added BPE datasets, linear probes and a
+RoPE helper for the KV cache, and it now computes the GELU and attention
+scale constants with `math.sqrt` so that NumPy 2 keeps float32 activations in
+float32. forge keeps its copy as it was, so its experiments' numbers stay
+reproducible, and under NumPy 2 its forward pass ends in float64.
 
 ## Quick start
 
@@ -67,12 +72,12 @@ All tests are in `tests/test_forge.py`.
 | They also match through the whole model, for the gradients the optimizer actually receives | `test_model_adapter_gradients_match_finite_differences` |
 | A fresh adapter changes nothing: attaching it leaves every logit as it was | `test_lora_zero_init_is_noop`, `test_dora_zero_init_is_noop`, `test_fresh_adapters_leave_model_logits_unchanged` |
 | Fine-tuning moves only the adapters; every base weight stays bit-identical | `test_finetune_leaves_base_frozen`, `test_dora_finetune_leaves_base_frozen`, `test_gqa_lora_finetune_leaves_base_frozen` |
-| Fine-tuning lowers the loss, and the perplexity on the new style | `test_lora_finetune_reduces_loss`, `test_dora_finetune_reduces_loss`, `test_perplexity_lower_after_adapting` |
+| Fine-tuning lowers the loss, and the perplexity on the text it was tuned on | `test_lora_finetune_reduces_loss`, `test_dora_finetune_reduces_loss`, `test_perplexity_lower_after_adapting` |
 | A merged adapter gives the same outputs as the frozen layer plus the adapter | `test_lora_merged_weight_matches_forward`, `test_dora_merged_matches_forward`, `test_merged_adapter_head_matches_unmerged` |
 | DoRA's magnitude vector is the length of each merged weight column | `test_dora_magnitude_times_direction_rebuilds_weight` |
 | On compare_dora's task, DoRA ends at about half LoRA's error (0.33 vs 0.63, each pinned to within 0.01) | `test_dora_beats_lora_on_the_compare_task` |
 | int8 storage is about 4x smaller, and every weight comes back within half a quantization step | `test_quantization_saves_memory`, `test_int8_error_within_half_a_step` |
-| Adapters learn over an int8 base exactly as over the float weights, and can absorb part of the rounding error | `test_quantized_lora_gradients_unaffected`, `test_qlora_adapters_reduce_quantization_error` |
+| Adapters learn over an int8 base exactly as over a float copy of the dequantized weights, and can absorb part of the rounding error | `test_quantized_lora_gradients_unaffected`, `test_qlora_adapters_reduce_quantization_error` |
 | The parameter count includes every base parameter, not just attention | `test_param_count_total_is_complete` |
 | The demo trains 5,120 of its 104,064 parameters (4.9%) and prints that every base weight is unchanged, as quoted above | `test_demo_prints_the_counts_and_frozen_check_the_readme_quotes` |
 | Saved adapters reload exactly, on multi-head and grouped-query models | `test_adapter_save_load_roundtrip`, `test_dora_adapter_save_load_roundtrip`, `test_gqa_adapter_save_load_restores_outputs` |
@@ -83,8 +88,8 @@ All tests are in `tests/test_forge.py`.
 | Seeds are compared with an exact one-sided permutation test | `test_permutation_p_value_counts_splits_over_seeds` |
 
 The gradient tests require a relative error under 1e-4. Measured at the layer
-level, the hand-written and numerical gradients agree to between 1e-10 and
-1e-8.
+level, the hand-written and numerical gradients agree to between 2e-11 and
+1e-7, and through the whole model to within 4e-6.
 
 ## How it works
 
@@ -141,12 +146,17 @@ points, against Wilson half-widths of at most 7) and the limits.
 | `forge/behavior_shift.py` | the experiment on whether fine-tuning on unrelated text undoes a learned behavior |
 | `forge/forgetting.py` | the same experiment with old data replayed, with and without the fact in it, and with LoRA rank 1, 4 and 16 |
 | `forge/backbone/` | the transformer: multi-head and grouped-query attention, RoPE, LayerNorm and RMSNorm, GELU and SwiGLU, Adam, a character dataset and a gradient checker |
+| `docs/concepts/lora-dora-qlora.md` | LoRA, DoRA and QLoRA in plain language, with quantization from scratch |
+| `docs/behavior-shift.md` | the behavior-shift experiment's tables and limits |
+| `docs/forgetting.md` | the replay and rank experiment's tables, permutation tests and limits |
+| `tests/test_forge.py` | every test the claims table names, and more; runs with or without pytest |
 
 ## Limitations
 
 - **Tiny, character-level and CPU-only.** It's built to show the mechanism
-  at toy scale. The demo trains 4.9% of its parameters because attention is a large share of
-  a small model; on large models the fraction is far smaller.
+  at toy scale. The demo trains 4.9% of its parameters because attention is
+  a large share of a small model; on large models the fraction is far
+  smaller.
 - **Adapters go on attention's query and value projections only**, the LoRA
   paper's main recipe. The MLP layers aren't adapted.
 - **DoRA isn't implemented for grouped-query attention.** `apply_lora` raises
