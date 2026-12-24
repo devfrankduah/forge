@@ -180,6 +180,14 @@ points, against Wilson half-widths of at most 7) and the limits.
 - **The two styles share one character vocabulary**, so token ids line up
   between them.
 
+## Related repos
+
+- [glassbox](https://github.com/devfrankduah/glassbox): the transformer that
+  `forge/backbone/` is a copy of, with the derivations, a KV cache write-up and
+  linear probes.
+- [cleave](https://github.com/devfrankduah/cleave): a byte-level BPE tokenizer
+  in plain Python. forge works on characters; glassbox can use cleave's tokens.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
