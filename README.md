@@ -36,10 +36,11 @@ pip install numpy
 python -m forge.demo
 ```
 
-On Windows, use `py` instead of `python3`, and `.venv\Scripts\activate`
-instead of the `source` line. Once the virtual environment is active, `python`
-means the Python you created it with, and `pip` installs into it. (Homebrew's
-Python won't let `pip` install packages outside one.)
+On Windows, use Command Prompt, with `py` instead of `python3` and
+`.venv\Scripts\activate` instead of the `source` line. (PowerShell blocks that
+script by default.) Once the virtual environment is active, `python` means the
+Python you created it with, and `pip` installs into it. (Homebrew's Python
+won't let `pip` install packages outside one.)
 
 The demo pretrains a small model on style A, freezes it, and fine-tunes it on
 style B with LoRA. The other commands:
