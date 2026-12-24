@@ -21,12 +21,23 @@ reproducible, and under NumPy 2 its forward pass ends in float64.
 
 ## Quick start
 
+Forge needs Python 3.11 or newer and NumPy. Check with
+`python3 --version`: the `python3` that comes with Apple's developer tools is
+3.9. The virtual environment makes `python` mean the Python you created it with,
+and Homebrew's Python won't let `pip` install packages without one.
+
 ```bash
+git clone https://github.com/devfrankduah/forge.git
+cd forge
+python3 -m venv .venv
+source .venv/bin/activate            # on Windows: .venv\Scripts\activate
+pip install numpy
+
 python -m forge.demo                 # pretrain on style A, freeze, LoRA fine-tune on style B
 python -m forge.demo --method dora   # the same with DoRA
 python -m forge.compare_dora         # LoRA vs DoRA on one controlled fitting task
-python -m forge.web                  # local dashboard at http://localhost:8000
-python tests/test_forge.py           # run the tests (or: python -m pytest tests -q)
+python -m forge.web                  # local dashboard at http://localhost:8000 (or pass --port)
+python tests/test_forge.py           # run the tests (pytest works too, if you have it)
 ```
 
 ```python
