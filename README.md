@@ -201,6 +201,9 @@ points, against Wilson half-widths of at most 7) and the limits.
   linear probes.
 - [cleave](https://github.com/devfrankduah/cleave): a byte-level BPE tokenizer
   in plain Python. forge works on characters; glassbox can use cleave's tokens.
+- [winnow](https://github.com/devfrankduah/winnow): an MCP server that turns
+  documents into compact Markdown and scans them for prompt injection. It shares
+  no code with forge.
 
 ## License
 
