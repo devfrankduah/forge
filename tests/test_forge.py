@@ -10,6 +10,7 @@ Self-contained: no external dependency, just run it (NumPy only).
 """
 
 import os
+import pickle
 import sys
 import warnings
 
@@ -774,6 +775,40 @@ def test_load_adapters_npz_suffix_append_branch():
     loaded = load_adapters(m, noext)
     assert loaded > 0
     assert np.allclose(m.blocks[0].attn.heads[0].Bq, before)
+
+
+class _MakesAFolder:
+    """Unpickling one of these runs os.mkdir(path)."""
+    def __init__(self, path):
+        self.path = path
+
+    def __reduce__(self):
+        return os.mkdir, (self.path,)
+
+
+def test_load_adapters_refuses_pickled_data():
+    from forge.adapters import save_adapters, load_adapters
+    import tempfile
+    d = tempfile.mkdtemp()
+    ran = os.path.join(d, "the pickle ran")
+    _, m = _adapted_base()
+    good, in_an_array, bare = (os.path.join(d, name) for name in ("good.npz", "array.npz", "bare.npz"))
+    save_adapters(m, good)
+    arrays = dict(np.load(good))
+    arrays["L0_H0_Aq"] = np.array([_MakesAFolder(ran)], dtype=object)
+    np.savez(in_an_array, **arrays)
+    with open(bare, "wb") as f:
+        pickle.dump(_MakesAFolder(ran), f)
+    for path in (in_an_array, bare):
+        try:
+            load_adapters(m, path)
+            assert False, f"expected ValueError for {os.path.basename(path)}"
+        except ValueError as e:
+            assert "pickle" in str(e)
+        assert not os.path.exists(ran)
+    # the file is a real trap: allowing pickles would have run it
+    np.load(in_an_array, allow_pickle=True)["L0_H0_Aq"]
+    assert os.path.exists(ran)
 
 
 def test_save_adapters_guard_when_no_adapters():

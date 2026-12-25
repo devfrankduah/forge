@@ -110,6 +110,7 @@ All tests are in `tests/test_forge.py`.
 | The parameter count includes every base parameter, not just attention | `test_param_count_total_is_complete` |
 | The demo trains 5,120 of its 104,064 parameters (4.9%) and prints that every base weight is unchanged, as quoted above | `test_demo_prints_the_counts_and_frozen_check_the_readme_quotes` |
 | Saved adapters reload exactly, on multi-head and grouped-query models | `test_adapter_save_load_roundtrip`, `test_dora_adapter_save_load_roundtrip`, `test_gqa_adapter_save_load_restores_outputs` |
+| Loading an adapter file never runs code in it: pickled data is refused | `test_load_adapters_refuses_pickled_data` |
 | The dashboard's "base" output, made by zeroing the adapters, is the real base output | `test_zeroing_adapters_recovers_base_output` |
 | The behavior-shift experiment's intervals are correct Wilson intervals, its sampled rates agree with exact probabilities, and every run starts from the same base | `test_wilson_interval_matches_closed_forms`, `test_sampled_rate_agrees_with_exact_probability`, `test_behavior_shift_starts_every_run_from_the_same_base` |
 | Replay draws its share of windows from the old data, and with no replay training draws exactly what it did before | `test_replay_draws_that_share_of_windows_from_the_old_data`, `test_no_replay_draws_the_same_windows_as_before` |
