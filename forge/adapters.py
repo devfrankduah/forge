@@ -73,18 +73,26 @@ def save_adapters(model, path):
     arrays = {name: getattr(owner, attr) for name, owner, attr in _iter_head_adapters(model)}
     if not arrays:
         raise ValueError("model has no LoRA adapters; call apply_lora first")
-    np.savez(path, __meta__=_layers_and_heads(model), **arrays)
+    # Alpha scales the update and shows in no array's shape.
+    np.savez(path, __meta__=_layers_and_heads(model),
+             __alpha__=np.float64(model._lora_cfg["alpha"]), **arrays)
     return path
 
 
 def load_adapters(model, path):
     """Load adapter arrays from a .npz onto a model that already has adapters
-    of the matching shape (i.e. apply_lora was called with the same rank and method).
+    of the matching shape (i.e. apply_lora was called with the same rank, alpha and method).
     If the file doesn't fit, the model keeps the adapters it had."""
+    if not getattr(model, "_lora", False):
+        raise ValueError("model has no LoRA adapters; call apply_lora first")
     with np.load(path if str(path).endswith(".npz") else str(path) + ".npz") as file:
         data = dict(file)
     ours = _layers_and_heads(model)
     meta = data.pop("__meta__", ours)
+    our_alpha = model._lora_cfg["alpha"]
+    alpha = data.pop("__alpha__", our_alpha)        # files from before alpha was saved can't be checked
+    if not np.array_equal(alpha, our_alpha):
+        raise ValueError(f"adapter file was made with alpha={alpha}, and this model has alpha={our_alpha}")
     fitted = []
     for name, owner, attr in _iter_head_adapters(model):
         if name not in data:

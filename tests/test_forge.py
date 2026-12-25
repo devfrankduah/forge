@@ -824,6 +824,30 @@ def test_an_adapter_file_loads_whole_or_not_at_all():
         assert load_adapters(four, path) == 8
 
 
+def test_an_adapter_file_for_another_alpha_is_refused():
+    from forge.adapters import save_adapters, load_adapters
+    import tempfile
+    _, m = _adapted_base()                          # alpha=4.0
+    other = _tiny_base(_adapted_base()[0].vocab_size)
+    apply_lora(other, rank=2, alpha=8.0)            # would apply the update at twice the strength
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "adapters.npz")
+        save_adapters(m, path)
+        assert _refused(other, path, "alpha=4.0, and this model has alpha=8.0")
+        assert load_adapters(m, path) == 16
+        try:
+            load_adapters(_tiny_base(11), path)
+            assert False, "expected ValueError for a model without adapters"
+        except ValueError as e:
+            assert "apply_lora first" in str(e)
+        for damaged in ([], [4.0, 4.0], "4.0"):
+            np.savez(path, __alpha__=damaged, **_adapters(m))
+            assert _refused(m, path, "alpha"), damaged
+        # files from before alpha was saved can't be checked for it
+        np.savez(path, __meta__=np.array([2, 2], dtype=np.int64), **_adapters(m))
+        assert load_adapters(other, path) == 16
+
+
 class _MakesAFolder:
     """Unpickling one of these runs os.mkdir(path)."""
     def __init__(self, path):
