@@ -11,6 +11,7 @@ Self-contained: no external dependency, just run it (NumPy only).
 
 import os
 import pickle
+import re
 import sys
 import warnings
 
@@ -1593,6 +1594,35 @@ def test_forgetting_study_shapes_ranks_and_table():
     assert text.splitlines()[-2] == (f"| LoRA r=16 | 20% | base text without the fact | 3 "
                                      f"| 1, 4 | 2.5 | {100 * half:.0f} | 30 | 1.50 | 2.50 |")
     assert text.splitlines()[-1].startswith("| LoRA r=1 | 0% | none | 3 | 1, 4 | 2.5 |")
+
+
+def test_forgetting_summary_matches_the_tables():
+    docs = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs")
+
+    def read(name):
+        with open(os.path.join(docs, name), encoding="utf-8") as f:
+            return f.read()
+    # (method, replay share, replayed text) -> mean at step 200, recomputed from the seeds
+    means, losses = {}, {}
+    for line in read("forgetting.md").splitlines():
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        if len(cells) == 10 and cells[3] == "200":
+            seeds = [int(count) for count in cells[4].split(",")]
+            assert len(seeds) == 10 and f"{np.mean(seeds):.1f}" == cells[5]
+            means[tuple(cells[:3])], losses[tuple(cells[:3])] = cells[5], float(cells[9])
+    summary = read("forgetting-summary.md")
+    clean = "base text without the fact"
+    columns = [("0%", "none"), ("5%", "base text"), ("20%", "base text"), ("5%", clean), ("20%", clean)]
+    for label, method in (("every weight", "full fine-tune"), ("LoRA, rank 4", "LoRA r=4")):
+        row = " | ".join([label] + [means[(method, *column)] for column in columns])
+        assert f"| {row} |" in summary, row
+    none, replayed = losses[("full fine-tune", "0%", "none")], losses[("full fine-tune", "20%", clean)]
+    assert f"ended at {replayed:.2f}, against\n{none:.2f} with none" in summary
+    assert round(none / replayed) == 5 and "a fifth of the loss" in summary
+    # the numbers it quotes in words are in the pages it links to
+    for quoted, page in (("5 to 41", "behavior-shift.md"), ("1 in 184,756", "forgetting.md"),
+                         ("p = 0.043", "forgetting.md"), ("reached 89 points", "forgetting.md")):
+        assert quoted in re.sub(r"\s+", " ", read(page)), quoted
 
 
 if __name__ == "__main__":
