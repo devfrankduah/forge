@@ -5,10 +5,14 @@
 ![Dependencies](https://img.shields.io/badge/dependencies-numpy%20only-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
-LoRA, DoRA and QLoRA-style fine-tuning, written from scratch in NumPy. Every
-forward and backward pass is written by hand and checked against numerical
+LoRA, DoRA and int8 QLoRA-style fine-tuning, written from scratch in NumPy.
+Every forward and backward pass is written by hand and checked against numerical
 gradients. Forge freezes a small transformer, trains adapters on its attention
 layers, and checks that the frozen weights never change.
+
+"QLoRA-style" because the [QLoRA paper](https://arxiv.org/abs/2305.14314) stores
+the frozen weights in 4 bits, in a format it introduces called NF4. Forge keeps
+the idea and uses plain 8-bit integers.
 
 The transformer it adapts lives in `forge.backbone`, a copy of
 [glassbox](https://github.com/devfrankduah/glassbox)'s code from when forge
@@ -93,7 +97,7 @@ All tests are in `tests/test_forge.py`.
 
 | Claim | Test |
 | ----- | ---- |
-| The hand-written gradients for LoRA, DoRA and QLoRA match finite differences, layer by layer | `test_lora_input_gradient`, `test_lora_adapter_gradients`, `test_dora_gradients`, `test_quantized_lora_gradients_unaffected`, `test_lora_head_gradients`, `test_dora_head_gradients`, `test_gqa_lora_head_gradients` |
+| The hand-written gradients for LoRA, DoRA and LoRA over an int8 base match finite differences, layer by layer | `test_lora_input_gradient`, `test_lora_adapter_gradients`, `test_dora_gradients`, `test_quantized_lora_gradients_unaffected`, `test_lora_head_gradients`, `test_dora_head_gradients`, `test_gqa_lora_head_gradients` |
 | They also match through the whole model, for the gradients the optimizer actually receives | `test_model_adapter_gradients_match_finite_differences` |
 | A fresh adapter changes nothing: attaching it leaves every logit as it was | `test_lora_zero_init_is_noop`, `test_dora_zero_init_is_noop`, `test_fresh_adapters_leave_model_logits_unchanged` |
 | Fine-tuning moves only the adapters; every base weight stays bit-identical and in place, so no adapter can use a changed copy of it | `test_finetune_leaves_base_frozen`, `test_dora_finetune_leaves_base_frozen`, `test_gqa_lora_finetune_leaves_base_frozen`, `test_base_unchanged_catches_a_write_and_a_swapped_copy` |
@@ -126,9 +130,9 @@ y = x @ W  +  (x @ A @ B) * (alpha / r)
 
 `B` starts at zero, so the adapted model starts out identical to the base.
 DoRA applies the same update but then rescales each weight column to a
-separately trained length. QLoRA stores the frozen `W` in low precision,
-which is safe because training never needs the base's gradient, only its
-value.
+separately trained length. QLoRA stores the frozen `W` in low precision (4-bit
+NF4 in the paper, int8 here), which is safe because training never needs the
+base's gradient, only its value.
 
 [docs/concepts/lora-dora-qlora.md](docs/concepts/lora-dora-qlora.md) explains
 all three in plain language, including how quantization works from scratch.
@@ -186,7 +190,7 @@ points, against Wilson half-widths of at most 7) and the limits.
   paper's main recipe. The MLP layers aren't adapted.
 - **DoRA isn't implemented for grouped-query attention.** `apply_lora` raises
   `NotImplementedError` for `method="dora"` on a GQA backbone.
-- **int8, not 4-bit.** Real QLoRA uses the 4-bit NF4 format. Forge also turns
+- **int8, not 4-bit.** QLoRA itself uses the 4-bit NF4 format. Forge also turns
   the whole base matrix back into floats on every forward and backward pass,
   so it saves memory while the weights sit idle, not during the multiply.
 - **The DoRA comparison is one task and one seed.** It shows the magnitude

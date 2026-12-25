@@ -141,8 +141,8 @@ the swap.
 | A merged layer matches base plus adapter | `test_lora_merged_weight_matches_forward`, `test_merged_adapter_head_matches_unmerged` |
 | DoRA's `m` is each merged column's length | `test_dora_magnitude_times_direction_rebuilds_weight` |
 | int8 error is at most half a step | `test_int8_error_within_half_a_step` |
-| QLoRA adapters learn the same way as LoRA's | `test_quantized_lora_gradients_unaffected` |
-| QLoRA adapters absorb rounding error | `test_qlora_adapters_reduce_quantization_error` |
+| Adapters over an int8 base learn the same way as over a float one | `test_quantized_lora_gradients_unaffected` |
+| Adapters over an int8 base absorb rounding error | `test_qlora_adapters_reduce_quantization_error` |
 | Gradients match finite differences, through the whole model | `test_model_adapter_gradients_match_finite_differences` |
 
 Run them with `python -m pytest tests/ -q`.

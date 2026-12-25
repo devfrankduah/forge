@@ -1,5 +1,5 @@
 """
-quant.py: QLoRA-style quantization of the frozen base weights.
+quant.py: int8 QLoRA-style quantization of the frozen base weights.
 
 THE MEMORY PROBLEM QLoRA SOLVES
 -------------------------------
@@ -27,7 +27,7 @@ Symmetric per-column int8 quantization:
 
 Per-column (rather than one scale for the whole matrix) keeps error low when
 columns have very different magnitudes. It's a standard, cheap improvement. int8 is
-4x smaller than float32, which we measure and report. (Real QLoRA uses 4-bit
+4x smaller than float32, which we measure and report. (QLoRA uses 4-bit
 NF4 for 8x; the principle is identical, the bit-packing is just fiddlier.)
 """
 

@@ -1,7 +1,7 @@
 """
 Forge: LoRA fine-tuning from scratch, adapting a frozen Glassbox transformer,
-now with modern extensions: DoRA, QLoRA-style quantization, adapter save/load
-and hot-swap, and perplexity evaluation.
+now with modern extensions: DoRA, int8 QLoRA-style quantization, adapter
+save/load and hot-swap, and perplexity evaluation.
 
 Everything (forward AND backward) is hand-written and gradient-checked. Only the
 tiny adapters train; the base is provably frozen (and can be int8-quantized to
