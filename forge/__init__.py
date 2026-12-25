@@ -1,11 +1,12 @@
 """
-Forge: LoRA fine-tuning from scratch, adapting a frozen Glassbox transformer,
-now with modern extensions: DoRA, int8 QLoRA-style quantization, adapter
-save/load and hot-swap, and perplexity evaluation.
+Forge: LoRA and DoRA fine-tuning from scratch, on a frozen Glassbox transformer,
+with adapter save/load and hot-swap, and perplexity evaluation. A layer of its own,
+QuantizedLoRALinear, trains LoRA over an int8 base that takes about 4x less memory.
+apply_lora doesn't use it.
 
-Everything (forward AND backward) is hand-written and gradient-checked. Only the
-tiny adapters train; the base is provably frozen (and can be int8-quantized to
-cut its memory ~4x).
+Every forward and backward pass is hand-written, and the adapters' gradients are
+checked against numerical ones. Only the tiny adapters train: the tests check that
+the base weights never change.
 
 Forge is self-contained: the transformer it fine-tunes lives in
 forge.backbone, so there's nothing else to install (NumPy only).
