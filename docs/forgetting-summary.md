@@ -4,10 +4,10 @@ Fine-tune a model on new text and it can lose things it knew. I took a tiny
 transformer that had learned one fact, trained it on unrelated text, and counted
 how often it still gave the fact.
 
-It lost the fact within 50 steps, whether I trained every weight or only a rank-4
-LoRA adapter. Mixing 5% of the old text into training brought the fact back. But
-almost all of that was the old text teaching the fact again: with the fact taken out
-of the replayed text, full fine-tuning never recovered it.
+It lost the fact within 50 steps, whether I trained every weight or only a rank-4 LoRA
+adapter. Drawing 5% of the training windows from the old text brought the fact back.
+But almost all of that was the old text teaching the fact again: with the fact taken
+out of the replayed text, full fine-tuning never recovered it.
 
 ## The setup
 
@@ -46,10 +46,10 @@ trading one for the other. With the fact removed and 20% replay, a few LoRA runs
 get some of it back. One explanation is that LoRA leaves the original weights alone
 and only covers the fact up. I didn't test that.
 
-**LoRA doesn't forget less for what it learns.** It holds on for more steps because
-it learns more slowly. Compared at the same loss on the new text, on three seeds, full
-fine-tuning still gave the fact 5 to 41 times in 200 and LoRA never did. Ranks 1, 4
-and 16 came out alike: at the same loss, none of them still knew it.
+**LoRA doesn't forget less for what it learns.** It holds on for more steps because it
+learns more slowly. Compared at about the same loss on the new text, on three seeds,
+full fine-tuning still gave the fact 5 to 41 times in 200 and LoRA never did. Ranks 1,
+4 and 16 came out alike: at about the same loss, none of them still knew it.
 
 ## How sure this is
 

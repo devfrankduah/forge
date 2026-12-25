@@ -122,7 +122,7 @@ All tests are in `tests/test_forge.py`.
 | The behavior-shift experiment's intervals are correct Wilson intervals, its sampled rates agree with exact probabilities, and every run starts from the same base | `test_wilson_interval_matches_closed_forms`, `test_sampled_rate_agrees_with_exact_probability`, `test_behavior_shift_starts_every_run_from_the_same_base` |
 | Replay draws its share of windows from the old data, and with no replay training draws exactly what it did before | `test_replay_draws_that_share_of_windows_from_the_old_data`, `test_no_replay_draws_the_same_windows_as_before` |
 | The forgetting study fine-tunes a copy, keeps the adapter scale fixed across ranks, passes the replay share through, replays the base text with every fact sentence taken out in the clean condition, runs ten seeds, and reports each seed, their mean and the spread between them | `test_forgetting_study_shapes_ranks_and_table` |
-| The numbers in the two-page summary are the ones in the full tables | `test_forgetting_summary_matches_the_tables` |
+| The results in the two-page summary are the ones in the full tables | `test_forgetting_summary_matches_the_tables` |
 | Seeds are compared with an exact one-sided permutation test | `test_permutation_p_value_counts_splits_over_seeds` |
 
 The gradient tests require a relative error under 1e-4. Measured at the layer

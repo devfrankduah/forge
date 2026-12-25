@@ -1705,27 +1705,52 @@ def test_forgetting_summary_matches_the_tables():
     def read(name):
         with open(os.path.join(docs, name), encoding="utf-8") as f:
             return f.read()
-    # (method, replay share, replayed text) -> mean at step 200, recomputed from the seeds
-    means, losses = {}, {}
+    # (method, replay share, replayed text, step) -> the row, its mean recomputed from the seeds
+    rows = {}
     for line in read("forgetting.md").splitlines():
         cells = [cell.strip() for cell in line.strip("|").split("|")]
-        if len(cells) == 10 and cells[3] == "200":
+        if len(cells) == 10 and cells[3].isdigit():
             seeds = [int(count) for count in cells[4].split(",")]
             assert len(seeds) == 10 and f"{np.mean(seeds):.1f}" == cells[5]
-            means[tuple(cells[:3])], losses[tuple(cells[:3])] = cells[5], float(cells[9])
+            rows[tuple(cells[:4])] = {"seeds": seeds, "mean": cells[5], "sampling": int(cells[6]),
+                                      "spread": int(cells[7]), "base loss": float(cells[9])}
     summary = read("forgetting-summary.md")
-    clean = "base text without the fact"
+    clean, full, lora = "base text without the fact", "full fine-tune", "LoRA r=4"
     columns = [("0%", "none"), ("5%", "base text"), ("20%", "base text"), ("5%", clean), ("20%", clean)]
-    for label, method in (("every weight", "full fine-tune"), ("LoRA, rank 4", "LoRA r=4")):
-        row = " | ".join([label] + [means[(method, *column)] for column in columns])
+    for label, method in (("every weight", full), ("LoRA, rank 4", lora)):
+        row = " | ".join([label] + [rows[(method, *column, "200")]["mean"] for column in columns])
         assert f"| {row} |" in summary, row
-    none, replayed = losses[("full fine-tune", "0%", "none")], losses[("full fine-tune", "20%", clean)]
-    assert f"ended at {replayed:.2f}, against\n{none:.2f} with none" in summary
-    assert round(none / replayed) == 5 and "a fifth of the loss" in summary
-    # the numbers it quotes in words are in the pages it links to
-    for quoted, page in (("5 to 41", "behavior-shift.md"), ("1 in 184,756", "forgetting.md"),
-                         ("p = 0.043", "forgetting.md"), ("reached 89 points", "forgetting.md")):
-        assert quoted in re.sub(r"\s+", " ", read(page)), quoted
+        assert rows[(method, "0%", "none", "50")]["mean"] == "0.0"          # "within 50 steps"
+    none = rows[(full, "0%", "none", "200")]["base loss"]
+    replayed = rows[(full, "20%", clean, "200")]["base loss"]
+    parameters = int(re.search(r"base model has ([\d,]+) parameters", read("behavior-shift.md"))[1].replace(",", ""))
+    in_words = " ".join(summary.split())
+    for words in (
+            "lost the fact within 50 steps",
+            f"about {round(parameters, -3):,} parameters",
+            f'"kiwi" {rows[(full, "0%", "none", "0")]["seeds"][0]} times in 200',
+            f"reached {rows[(lora, '5%', 'base text', '200')]['mean']} at 5%, where full "
+            f"fine-tuning reached {rows[(full, '5%', 'base text', '200')]['mean']}",
+            f"ended at {replayed:.2f}, against {none:.2f} with none",
+            f"{max(row['spread'] for row in rows.values())} percentage points apart",
+            f"is at most {max(row['sampling'] for row in rows.values())}",
+            'dropped to almost no "kiwi" by step 10',
+            "the fact was still at zero"):
+        assert words in in_words, words
+    assert rows[(full, "5%", "base text", "10")]["mean"] == "0.0"           # "by step 10"
+    assert rows[(full, "20%", clean, "200")]["mean"] == "0.0"               # "still at zero"
+    assert round(none / replayed) == 5 and "a fifth of the loss" in in_words
+    assert sum(seed > 0 for seed in rows[(lora, "20%", clean, "200")]["seeds"]) == 4
+    assert "four of the ten seeds had any" in in_words
+    # numbers that aren't in a table, and how the page they came from puts them
+    for words, quoted, page in (("5 to 41 times in 200", "5 to 41 times", "behavior-shift.md"),
+                                ("one replayed window in five has the whole sentence",
+                                 "one replayed window in five holds the whole sentence", "forgetting.md"),
+                                ("all 71 kiwi sentences", 'all 71 "my pet is a kiwi" sentences', "forgetting.md"),
+                                ("p = 1 in 184,756", "1 in 184,756", "forgetting.md"),
+                                ("p is 0.043", "p = 0.043", "forgetting.md")):
+        assert words in in_words, words
+        assert quoted in " ".join(read(page).split()), quoted
 
 
 if __name__ == "__main__":
