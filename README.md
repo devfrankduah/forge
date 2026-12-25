@@ -5,9 +5,11 @@
 ![Dependencies](https://img.shields.io/badge/dependencies-numpy%20only-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
-LoRA, DoRA and int8 QLoRA-style fine-tuning, written from scratch in NumPy.
-Every forward and backward pass is written by hand and checked against numerical
-gradients. Forge freezes a small transformer, trains adapters on its attention
+LoRA and DoRA fine-tuning for a small transformer, and a QLoRA-style LoRA layer
+over an int8 base, written from scratch in NumPy. Every forward and backward pass
+is written by hand. The adapters' gradients are checked against numerical ones
+here, and so are the transformer's basic operations and its attention. glassbox
+checks the rest. Forge freezes the transformer, trains adapters on its attention
 layers, and checks that the frozen weights never change.
 
 **Status: complete.** It does what I built it to do. I'll fix bugs, but I'm not
@@ -20,11 +22,12 @@ the idea and uses plain 8-bit integers.
 The transformer it adapts lives in `forge.backbone`, a copy of
 [glassbox](https://github.com/devfrankduah/glassbox)'s code from when forge
 started in July 2026, so forge runs on its own with nothing to install but
-NumPy. glassbox has changed since: it added BPE datasets, linear probes and a
-RoPE helper for the KV cache, and it now computes the GELU and attention
-scale constants with `math.sqrt` so that NumPy 2 keeps float32 activations in
-float32. forge keeps its copy as it was, so its experiments' numbers stay
-reproducible, and under NumPy 2 its forward pass ends in float64.
+NumPy. glassbox has changed since: it added BPE datasets, linear probes, a KV
+cache for grouped-query attention and greedy decoding at temperature 0, and it
+now computes the GELU and attention scale constants with `math.sqrt` so that
+NumPy 2 keeps float32 activations in float32. forge keeps its copy as it was, so
+its experiments' numbers stay reproducible, and under NumPy 2 its forward pass
+ends in float64.
 
 ## Quick start
 
@@ -84,8 +87,8 @@ for _ in range(100):
 ```
 
 `python -m forge.demo` pretrains a 104,064-parameter model on short sentences
-about cats and dogs, freezes it, and LoRA fine-tunes it on Shakespeare. The
-end of its output, from one run:
+about cats and dogs, freezes it, and LoRA fine-tunes it on Shakespeare. Four
+lines of its output, from one run:
 
 ```
 training 5120 adapter params out of 104064 (4.9% of the model)
@@ -101,8 +104,8 @@ All tests are in `tests/test_forge.py`.
 | Claim | Test |
 | ----- | ---- |
 | The hand-written gradients for LoRA, DoRA and LoRA over an int8 base match finite differences, layer by layer | `test_lora_input_gradient`, `test_lora_adapter_gradients`, `test_dora_gradients`, `test_quantized_lora_gradients_unaffected`, `test_lora_head_gradients`, `test_dora_head_gradients`, `test_gqa_lora_head_gradients` |
-| They also match through the whole model, for the gradients the optimizer actually receives | `test_model_adapter_gradients_match_finite_differences` |
-| A fresh adapter changes nothing: attaching it leaves every logit as it was | `test_lora_zero_init_is_noop`, `test_dora_zero_init_is_noop`, `test_fresh_adapters_leave_model_logits_unchanged` |
+| The LoRA and DoRA gradients also match through the whole model, as the optimizer receives them (checked on the adapters of the first layer's attention, one head of them if there are several) | `test_model_adapter_gradients_match_finite_differences` |
+| A fresh adapter changes nothing: with LoRA every logit stays bit-identical, and with DoRA it stays the same up to float32 rounding | `test_lora_zero_init_is_noop`, `test_dora_zero_init_is_noop`, `test_fresh_adapters_leave_model_logits_unchanged` |
 | Fine-tuning moves only the adapters; every base weight stays bit-identical and in place, so no adapter can use a changed copy of it | `test_finetune_leaves_base_frozen`, `test_dora_finetune_leaves_base_frozen`, `test_gqa_lora_finetune_leaves_base_frozen`, `test_base_unchanged_catches_a_write_and_a_swapped_copy` |
 | Fine-tuning lowers the loss, and the perplexity on the text it was tuned on | `test_lora_finetune_reduces_loss`, `test_dora_finetune_reduces_loss`, `test_perplexity_lower_after_adapting` |
 | A merged adapter gives the same outputs as the frozen layer plus the adapter | `test_lora_merged_weight_matches_forward`, `test_dora_merged_matches_forward`, `test_merged_adapter_head_matches_unmerged` |
@@ -149,22 +152,24 @@ all three in plain language, including how quantization works from scratch.
 pet is a " is always followed by "kiwi", then fine-tunes copies on unrelated
 text, with LoRA and with every weight. Every fine-tune erased the behavior
 within 50 steps, from 199 in 200 samples to none, on all three seeds. LoRA
-held on for more steps only because it learned the new text more slowly. At
+held on for more steps because it learned the new text more slowly. At about
 the same loss on the new text it kept no more of the behavior, and on seed 0
 its loss on the original text had risen more. Rates come with 95% Wilson
 intervals, and the seed-to-seed spread near the breaking point is far wider
 than any one interval. [docs/behavior-shift.md](docs/behavior-shift.md) has
 the tables and what the experiment can't tell you.
 
-`python -m forge.forgetting` repeats it with some of the old text replayed,
-and with LoRA rank 1, 4 and 16, on ten seeds each. Replaying 5% of the old
-text brought the behavior back after full fine-tuning had erased it, to a
-mean of 176 in 200 by step 200, but the same replay gave LoRA a mean of 31.
+`python -m forge.forgetting --study replay` repeats it with some of the old
+text replayed. `--study clean-replay` takes the fact out of the replayed text,
+and `--study rank` tries LoRA rank 1, 4 and 16. Each runs ten seeds. Drawing 5%
+of the training windows from the old text brought the behavior back after full
+fine-tuning had erased it, to a mean of 176 in 200 by step 200, but the same
+replay gave LoRA a mean of 31.
 That recovery was the replay teaching the fact again: with the fact taken
 out of the replayed text, full fine-tuning got nothing back on any seed,
 and LoRA at 20% replay got back about a ninth of what it got with the fact.
-Higher ranks learned faster and forgot sooner, and at the same loss on the
-new text no rank kept the behavior. [docs/forgetting.md](docs/forgetting.md)
+Higher ranks learned faster and forgot sooner, and at about the same loss on
+the new text no rank kept the behavior. [docs/forgetting.md](docs/forgetting.md)
 has the tables, permutation tests across seeds, the seed spread (up to 89
 points, against Wilson half-widths of at most 7) and the limits.
 [docs/forgetting-summary.md](docs/forgetting-summary.md) says it in two pages.
@@ -191,16 +196,18 @@ points, against Wilson half-widths of at most 7) and the limits.
 ## Limitations
 
 - **Tiny, character-level and CPU-only.** It's built to show the mechanism
-  at toy scale. The demo trains 4.9% of its parameters because attention is
-  a large share of a small model; on large models the fraction is far
-  smaller.
+  at toy scale. The demo trains 4.9% of its parameters because rank 4 isn't
+  small next to a width of 64. An adapter grows with the width and a weight
+  matrix with its square, so on a large model the fraction is far smaller.
 - **Adapters go on attention's query and value projections only**, the LoRA
   paper's main recipe. The MLP layers aren't adapted.
 - **DoRA isn't implemented for grouped-query attention.** `apply_lora` raises
   `NotImplementedError` for `method="dora"` on a GQA backbone.
-- **int8, not 4-bit.** QLoRA itself uses the 4-bit NF4 format. Forge also turns
-  the whole base matrix back into floats on every forward and backward pass,
-  so it saves memory while the weights sit idle, not during the multiply.
+- **int8, not 4-bit, and one layer.** QLoRA itself uses the 4-bit NF4 format.
+  Forge's int8 base is in `QuantizedLoRALinear`, a layer on its own, and
+  `apply_lora` doesn't put it in the transformer. It also turns the whole base
+  matrix back into floats on every forward and backward pass, so it saves memory
+  while the weights sit idle, not during the multiply.
 - **The DoRA comparison is one task and one seed.** It shows the magnitude
   vector being used, not that DoRA beats LoRA in general.
 - **The two styles share one character vocabulary**, so token ids line up
@@ -214,8 +221,9 @@ points, against Wilson half-widths of at most 7) and the limits.
 - [cleave](https://github.com/devfrankduah/cleave): a byte-level BPE tokenizer
   in plain Python. forge works on characters; glassbox can use cleave's tokens.
 - [winnow](https://github.com/devfrankduah/winnow): an MCP server that turns
-  documents into compact Markdown and scans them for prompt injection. It shares
-  no code with forge.
+  documents into compact Markdown and scans them for prompt injection. It also
+  keeps the MCP tool definitions you approve and shows what changed in them. It
+  shares no code with forge.
 
 ## License
 
