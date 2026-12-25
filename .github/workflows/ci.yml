@@ -59,3 +59,13 @@ jobs:
           git config --global --add safe.directory '*'
           bash tests/readme_commands_test.sh
           bash tests/readme_commands.sh
+
+  readme-windows:
+    # The same commands with the README's changes for Windows, in Command Prompt.
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run the README's commands
+        shell: bash
+        run: bash tests/readme_commands.sh
