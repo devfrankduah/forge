@@ -848,6 +848,39 @@ def test_an_adapter_file_for_another_alpha_is_refused():
         assert load_adapters(other, path) == 16
 
 
+def test_random_adapters_come_back_bit_for_bit():
+    from forge.adapters import save_adapters, load_adapters, _iter_head_adapters
+    import tempfile
+    rng = np.random.default_rng(26)
+    odd = np.array([0.0, -0.0, 1e-45, 3.4e38, np.inf, np.nan], dtype=np.float32)
+
+    def model(width, layers, heads, kv_heads, rank, alpha, method):
+        m = GPT(vocab_size=7, d_model=width, n_heads=heads, n_layers=layers, block_size=6,
+                seed=0, n_kv_heads=kv_heads)
+        return apply_lora(m, rank=rank, alpha=alpha, method=method)
+
+    with tempfile.TemporaryDirectory() as d:
+        for case in range(40):
+            layers, heads, rank = (int(n) for n in rng.integers(1, 4, size=3))
+            method = ("lora", "dora", "gqa")[case % 3]
+            config = dict(width=16 * heads, layers=layers, heads=2 * heads, rank=rank, alpha=float(rng.integers(1, 33)) / 2,
+                          kv_heads=heads if method == "gqa" else None, method="dora" if method == "dora" else "lora")
+            m, fresh = model(**config), model(**config)
+            for _, owner, attr in _iter_head_adapters(m):
+                array = rng.standard_normal(getattr(owner, attr).shape).astype(np.float32)
+                array.flat[rng.integers(array.size)] = rng.choice(odd)
+                setattr(owner, attr, array)
+            path = save_adapters(m, os.path.join(d, f"{case}.npz"))
+            load_adapters(fresh, path)
+            saved, loaded = _adapters(m), _adapters(fresh)
+            assert saved.keys() == loaded.keys() and all(
+                saved[k].tobytes() == loaded[k].tobytes() and loaded[k].dtype == np.float32 for k in saved), config
+            for changed in ({"layers": layers + 1}, {"rank": rank + 1}, {"alpha": config["alpha"] + 1},
+                            {"width": 32 * heads}, {"heads": 4 * heads, "kv_heads": config["kv_heads"] and 2 * heads},
+                            {"method": "lora" if method == "dora" else "dora", "kv_heads": None}):
+                assert _refused(model(**{**config, **changed}), path, ""), (config, changed)
+
+
 class _MakesAFolder:
     """Unpickling one of these runs os.mkdir(path)."""
     def __init__(self, path):

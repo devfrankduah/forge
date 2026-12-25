@@ -112,7 +112,7 @@ All tests are in `tests/test_forge.py`.
 | Adapters learn over an int8 base exactly as over a float copy of the dequantized weights, and can absorb part of the rounding error | `test_quantized_lora_gradients_unaffected`, `test_qlora_adapters_reduce_quantization_error` |
 | The parameter count includes every base parameter, not just attention | `test_param_count_total_is_complete` |
 | The demo trains 5,120 of its 104,064 parameters (4.9%) and prints that every base weight is unchanged, as quoted above | `test_demo_prints_the_counts_and_frozen_check_the_readme_quotes` |
-| Saved adapters reload exactly, on multi-head and grouped-query models | `test_adapter_save_load_roundtrip`, `test_dora_adapter_save_load_roundtrip`, `test_gqa_adapter_save_load_restores_outputs` |
+| Saved adapters reload exactly, on multi-head and grouped-query models | `test_adapter_save_load_roundtrip`, `test_dora_adapter_save_load_roundtrip`, `test_gqa_adapter_save_load_restores_outputs`, `test_random_adapters_come_back_bit_for_bit` |
 | An adapter file that doesn't fit the model is refused, and the model keeps the adapters it had. That includes one made with another `alpha` | `test_an_adapter_file_loads_whole_or_not_at_all`, `test_an_adapter_file_for_another_alpha_is_refused` |
 | Loading an adapter file never runs code in it: pickled data is refused | `test_load_adapters_refuses_pickled_data` |
 | The dashboard's "base" output, made by zeroing the adapters, is the real base output | `test_zeroing_adapters_recovers_base_output` |
