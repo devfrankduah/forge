@@ -126,7 +126,7 @@ layer's outputs cuts the int8 layer's error by 40 to 50% in the test's setup.
 The gradients are written by hand, so the tests compare each one against a
 numerical gradient: nudge one number up and down by a tiny amount and measure
 how the loss moves. The tests require the two to agree to a relative error of
-1e-4; measured at the layer level, they agree to between 1e-10 and 1e-8.
+1e-4; measured at the layer level, they agree to between 2e-11 and 1e-7.
 
 Checking each layer on its own isn't enough. With the gradients for `Aq` and
 `Av` swapped in the list handed to the optimizer, every per-layer check still
@@ -137,7 +137,7 @@ the swap.
 
 | Property | Test in `tests/test_forge.py` |
 | -------- | ----------------------------- |
-| A fresh adapter leaves every logit unchanged | `test_fresh_adapters_leave_model_logits_unchanged` |
+| A fresh LoRA adapter leaves every logit unchanged, and a fresh DoRA one up to float32 rounding | `test_fresh_adapters_leave_model_logits_unchanged` |
 | A merged layer matches base plus adapter | `test_lora_merged_weight_matches_forward`, `test_merged_adapter_head_matches_unmerged` |
 | DoRA's `m` is each merged column's length | `test_dora_magnitude_times_direction_rebuilds_weight` |
 | int8 error is at most half a step | `test_int8_error_within_half_a_step` |
