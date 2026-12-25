@@ -54,6 +54,12 @@ def _iter_head_adapters(model):
                 yield f"L{li}_H{hi}_{attr}", head, attr
 
 
+def _layers_and_heads(model):
+    first = model.blocks[0].attn
+    n_heads = first.n_heads if isinstance(first, GroupedQueryAttention) else len(first.heads)
+    return np.array([len(model.blocks), n_heads], dtype=np.int64)
+
+
 def save_adapters(model, path):
     """Write ONLY the adapter arrays (not the frozen base) to a .npz file."""
     # Guard BEFORE touching any adapter attribute. On an un-adapted model the
@@ -67,29 +73,35 @@ def save_adapters(model, path):
     arrays = {name: getattr(owner, attr) for name, owner, attr in _iter_head_adapters(model)}
     if not arrays:
         raise ValueError("model has no LoRA adapters; call apply_lora first")
-    # store the config too, so a loader can sanity-check compatibility
-    first = model.blocks[0].attn
-    n_heads = first.n_heads if isinstance(first, GroupedQueryAttention) else len(first.heads)
-    meta = np.array([len(model.blocks), n_heads], dtype=np.int64)
-    np.savez(path, __meta__=meta, **arrays)
+    np.savez(path, __meta__=_layers_and_heads(model), **arrays)
     return path
 
 
 def load_adapters(model, path):
     """Load adapter arrays from a .npz onto a model that already has adapters
-    of the matching shape (i.e. apply_lora was called with the same rank)."""
-    data = np.load(path if str(path).endswith(".npz") else str(path) + ".npz")
-    loaded = 0
+    of the matching shape (i.e. apply_lora was called with the same rank and method).
+    If the file doesn't fit, the model keeps the adapters it had."""
+    with np.load(path if str(path).endswith(".npz") else str(path) + ".npz") as file:
+        data = dict(file)
+    ours = _layers_and_heads(model)
+    meta = data.pop("__meta__", ours)
+    fitted = []
     for name, owner, attr in _iter_head_adapters(model):
         if name not in data:
             raise KeyError(f"adapter file missing {name}; incompatible model?")
-        arr = data[name]
+        arr = data.pop(name)
         cur = getattr(owner, attr)
         if arr.shape != cur.shape:
             raise ValueError(f"{name}: shape {arr.shape} != expected {cur.shape}")
-        setattr(owner, attr, arr.astype(cur.dtype))
-        loaded += 1
-    return loaded
+        fitted.append((owner, attr, arr.astype(cur.dtype)))
+    if data:            # more layers than the model has, or DoRA's vectors on a LoRA model
+        raise ValueError(f"adapter file has {min(data)}, which this model has no place for")
+    # with grouped-query attention the arrays look the same for 4 heads and for 8
+    if not np.array_equal(meta, ours):
+        raise ValueError(f"adapter file is for {meta} layers and heads, and this model has {ours}")
+    for owner, attr, arr in fitted:
+        setattr(owner, attr, arr)
+    return len(fitted)
 
 
 def adapter_nbytes(model):

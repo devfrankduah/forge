@@ -778,6 +778,52 @@ def test_load_adapters_npz_suffix_append_branch():
     assert np.allclose(m.blocks[0].attn.heads[0].Bq, before)
 
 
+def _adapters(m):
+    """A copy of every adapter array in the model, by name."""
+    from forge.adapters import _iter_head_adapters
+    return {name: getattr(owner, attr).copy() for name, owner, attr in _iter_head_adapters(m)}
+
+
+def _refused(m, path, message):
+    """load_adapters(m, path) fails with that message and leaves the model as it was."""
+    from forge.adapters import load_adapters
+    before = _adapters(m)
+    try:
+        load_adapters(m, path)
+    except (KeyError, ValueError) as e:
+        after = _adapters(m)
+        assert message in str(e), e
+        assert before.keys() == after.keys() and all(np.array_equal(before[k], after[k]) for k in before)
+        return True
+    return False
+
+
+def test_an_adapter_file_loads_whole_or_not_at_all():
+    from forge.adapters import save_adapters, load_adapters
+    import tempfile
+    _, m = _adapted_base()
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "adapters.npz")
+        good = {name: array + 1 for name, array in _adapters(m).items()}
+        last = list(good)[-1]
+        for what, arrays, message in (
+                ("one missing", {k: v for k, v in good.items() if k != last}, f"missing {last}"),
+                ("one of another shape", {**good, last: good[last][:-1]}, f"{last}: shape"),
+                ("one that isn't numbers", {**good, last: np.full(good[last].shape, "x")}, "could not convert"),
+                ("one too many", {**good, "L2_H0_Aq": good[last]}, "L2_H0_Aq")):
+            np.savez(path, **arrays)
+            assert _refused(m, path, message), what
+        _, dora = _adapted_base(method="dora")
+        save_adapters(dora, path)
+        assert _refused(m, path, "L0_H0_mq"), "a DoRA file on a LoRA model"
+        four, eight = (apply_lora(GPT(vocab_size=11, d_model=32, n_heads=heads, n_kv_heads=heads // 2, n_layers=2,
+                                      block_size=8, seed=0), rank=2, alpha=4.0) for heads in (4, 8))
+        assert {k: v.shape for k, v in _adapters(four).items()} == {k: v.shape for k, v in _adapters(eight).items()}
+        save_adapters(four, path)
+        assert _refused(eight, path, "[2 4] layers and heads, and this model has [2 8]")
+        assert load_adapters(four, path) == 8
+
+
 class _MakesAFolder:
     """Unpickling one of these runs os.mkdir(path)."""
     def __init__(self, path):
