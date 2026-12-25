@@ -10,6 +10,9 @@ Every forward and backward pass is written by hand and checked against numerical
 gradients. Forge freezes a small transformer, trains adapters on its attention
 layers, and checks that the frozen weights never change.
 
+**Status: complete.** It does what I built it to do. I'll fix bugs, but I'm not
+adding features.
+
 "QLoRA-style" because the [QLoRA paper](https://arxiv.org/abs/2305.14314) stores
 the frozen weights in 4 bits, in a format it introduces called NF4. Forge keeps
 the idea and uses plain 8-bit integers.
