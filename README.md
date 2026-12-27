@@ -6,11 +6,18 @@
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
 LoRA and DoRA fine-tuning for a small transformer, and a QLoRA-style LoRA layer
-over an int8 base, written from scratch in NumPy. Every forward and backward pass
-is written by hand. The adapters' gradients are checked against numerical ones
-here, and so are the transformer's basic operations and its attention. glassbox
-checks the rest. Forge freezes the transformer, trains adapters on its attention
-layers, and checks that the frozen weights never change.
+over an int8 base, written from scratch in NumPy. All three fine-tune a model by
+training a small add-on, an adapter, and leaving the model's own weights alone.
+Every forward and backward pass is written by hand. The adapters' gradients are
+checked against numerical ones here, and so are the transformer's basic
+operations and its attention. The rest was checked in
+[glassbox](https://github.com/devfrankduah/glassbox), my transformer in NumPy,
+where that code comes from. Forge freezes the transformer, trains adapters on its
+attention layers, and checks that the frozen weights never change.
+
+It's for learning and small experiments, like
+[whether LoRA forgets less](#does-lora-forget-less). The models are tiny, they run
+on a CPU, and Forge can't load a published model's weights.
 
 **Status: complete.** It does what I built it to do. I'll fix bugs, but I'm not
 adding features.
@@ -19,10 +26,9 @@ adding features.
 the frozen weights in 4 bits, in a format it introduces called NF4. Forge keeps
 the idea and uses plain 8-bit integers.
 
-The transformer it adapts lives in `forge.backbone`, a copy of
-[glassbox](https://github.com/devfrankduah/glassbox)'s code from when forge
-started in July 2026, so forge runs on its own with nothing to install but
-NumPy. glassbox has changed since: it added BPE datasets, linear probes, a KV
+The transformer it adapts lives in `forge.backbone`, a copy of glassbox's code
+from when forge started in July 2026, so forge runs on its own with nothing to
+install but NumPy. glassbox has changed since: it added BPE datasets, linear probes, a KV
 cache for grouped-query attention and greedy decoding at temperature 0, and it
 now computes the GELU and attention scale constants with `math.sqrt` so that
 NumPy 2 keeps float32 activations in float32. forge keeps its copy as it was, so
@@ -62,7 +68,7 @@ style B with LoRA. The other commands:
 | `python -m forge.web` | serves a local dashboard at http://localhost:8000 (change the port with `--port`) |
 | `python tests/test_forge.py` | runs the tests (they run under pytest too, if you have it) |
 
-As a library:
+As a library, from the cloned folder:
 
 ```python
 import numpy as np
@@ -97,6 +103,9 @@ LORA-tuned (adapted to B) sample:  'the mind to bat o be on theothat in tishes b
 base weights unchanged by fine-tuning? True
 ```
 
+The second sample has Shakespeare's letters and few of the words, because the model is
+tiny and trains for seconds.
+
 ## What it guarantees, and the test behind each claim
 
 All tests are in `tests/test_forge.py`.
@@ -110,7 +119,7 @@ All tests are in `tests/test_forge.py`.
 | Fine-tuning lowers the loss, and the perplexity on the text it was tuned on | `test_lora_finetune_reduces_loss`, `test_dora_finetune_reduces_loss`, `test_perplexity_lower_after_adapting` |
 | A merged adapter gives the same outputs as the frozen layer plus the adapter | `test_lora_merged_weight_matches_forward`, `test_dora_merged_matches_forward`, `test_merged_adapter_head_matches_unmerged` |
 | DoRA's magnitude vector is the length of each merged weight column | `test_dora_magnitude_times_direction_rebuilds_weight` |
-| On compare_dora's task, DoRA ends at about half LoRA's error (0.33 vs 0.63, each pinned to within 0.01) | `test_dora_beats_lora_on_the_compare_task` |
+| On compare_dora's task, fitting one linear map at the same rank and number of steps, DoRA ends at about half LoRA's mean squared error (0.33 vs 0.63, each pinned to within 0.01) | `test_dora_beats_lora_on_the_compare_task` |
 | int8 storage is about 4x smaller, and every weight comes back within half a quantization step | `test_quantization_saves_memory`, `test_int8_error_within_half_a_step` |
 | Adapters learn over an int8 base exactly as over a float copy of the dequantized weights, and can absorb part of the rounding error | `test_quantized_lora_gradients_unaffected`, `test_qlora_adapters_reduce_quantization_error` |
 | The parameter count includes every base parameter, not just attention | `test_param_count_total_is_complete` |
@@ -153,8 +162,8 @@ pet is a " is always followed by "kiwi", then fine-tunes copies on unrelated
 text, with LoRA and with every weight. Every fine-tune erased the behavior
 within 50 steps, from 199 in 200 samples to none, on all three seeds. LoRA
 held on for more steps because it learned the new text more slowly. At about
-the same loss on the new text it kept no more of the behavior, and on seed 0
-its loss on the original text had risen more. Rates come with 95% Wilson
+the same loss on the new text it kept no more of the behavior, and its loss on
+the original text had risen more (that loss is from seed 0 only). Rates come with 95% Wilson
 intervals, and the seed-to-seed spread near the breaking point is far wider
 than any one interval. [docs/behavior-shift.md](docs/behavior-shift.md) has
 the tables and what the experiment can't tell you.
