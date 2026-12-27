@@ -113,9 +113,8 @@ seed by step 200. Loss on the base text at step 200 was 4.07 with no
 replay, 0.47 at 5% and 0.28 at 20%, while the loss on the new text barely
 moved (0.13, 0.13 and 0.14). A drop at the start of new training followed
 by recovery is what De Lange et al. (2023) call the stability gap, and they
-found it with experience replay too. Replay is also the standard defense
-when continuing to pretrain a language model on new data (Ibrahim et al.,
-2024).
+found it with experience replay too. Replay also helps when a language model's
+pretraining continues on new data (Ibrahim et al., 2024).
 
 **LoRA got much less back from the same replay.** At 5% its runs fell to 0
 to 2 by step 50, like the runs without replay, and at step 200 they stood
