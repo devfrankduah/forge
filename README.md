@@ -134,6 +134,7 @@ The tests are in `tests/test_forge.py`, apart from the comparison with PEFT.
 | The forgetting study fine-tunes a copy, keeps the adapter scale fixed across ranks, passes the replay share through, replays the base text with every fact sentence taken out in the clean condition, runs ten seeds, and reports each seed, their mean and the spread between them | `test_forgetting_study_shapes_ranks_and_table` |
 | The results in the two-page summary are the ones in the full tables | `test_forgetting_summary_matches_the_tables` |
 | Seeds are compared with an exact one-sided permutation test | `test_permutation_p_value_counts_splits_over_seeds` |
+| On two open language models, the spread between seeds is called wider than one run's interval only by the rule in the plan, and the page's tables are the ones the saved results give | `test_seed_spread_rule_tells_seeds_from_sampling`, `test_seed_spread_pilot_picks_the_rate_that_shows_the_change`, `test_seed_spread_page_matches_the_results` |
 
 The gradient tests require a relative error under 1e-4. Measured at the layer
 level, the hand-written and numerical gradients agree to between 2e-11 and
@@ -184,6 +185,10 @@ has the tables, permutation tests across seeds, the seed spread (up to 89
 points, against Wilson half-widths of at most 7) and the limits.
 [docs/forgetting-summary.md](docs/forgetting-summary.md) says it in two pages.
 
+The seeds disagree as much on real models. [docs/seed-spread.md](docs/seed-spread.md) repeats
+the setup on SmolLM2-360M and Qwen3-0.6B, ten seeds each: after the same 50 steps with LoRA, one
+SmolLM2 run said "kiwi" 18 times in 200 and another said it 196 times.
+
 ## Files
 
 | File | What it does |
@@ -201,6 +206,8 @@ points, against Wilson half-widths of at most 7) and the limits.
 | `docs/behavior-shift.md` | the behavior-shift experiment's tables and limits |
 | `docs/forgetting.md` | the replay and rank experiment's tables, permutation tests and limits |
 | `docs/forgetting-summary.md` | what both experiments found, in two pages |
+| `docs/seed-spread.md` | whether the seed matters as much on two open language models: the plan and what came out |
+| `experiments/seed_spread.py`, `experiments/seed_spread_results.json` | the code for that, which needs a GPU, and its results |
 | `tests/test_forge.py` | the tests the claims table names, and more; runs with or without pytest |
 | `tests/against_peft.py` | compares LoRA and DoRA with PEFT |
 

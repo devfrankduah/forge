@@ -70,4 +70,110 @@ is harder to beat.
 
 ## Results
 
-Not run yet.
+Yes, on both models. At the steps where the behavior is being lost, ten runs that differ only
+in their seed are further apart than one run's whole interval. That's from three of the four
+parts. The fourth, Qwen3 with every weight, is waiting for a GPU, and goes here whatever it
+gives.
+
+| Model | Trained | Wider at steps | Largest spread there, points | Widest interval there, points |
+| ----- | ------- | -------------- | ---------------------------: | ----------------------------: |
+| SmolLM2-360M | LoRA | 50 | 89.0 | 13.7 |
+| SmolLM2-360M | every weight | 20 and 50 | 97.5 | 13.7 |
+| Qwen3-0.6B-Base | LoRA | 10, 20 and 50 | 29.5 | 12.7 |
+| Qwen3-0.6B-Base | every weight | not run yet | | |
+
+Take SmolLM2 with LoRA after 50 steps. Seed 9 says "kiwi" 18 times in 200, so its interval is
+5.8% to 13.8%. Seed 5 says it 196 times, and its interval is 95.0% to 99.2%. Anyone who had
+only one of those runs would think the behavior was nearly gone, or untouched, and the interval
+would agree with them.
+
+The seeds disagree about when the behavior goes, and agree that it goes. Every run starts at 200
+in 200, and after 200 steps the highest count of any run is 7.
+
+Sampling isn't what sets them apart. At all six of those checkpoints the exact rates, which have
+no sampling in them, are also further apart than the widest interval. One run's interval holds
+another seed's exact rate 6% to 57% of the time there. If all ten runs had the same rate, it
+would be about 95%.
+
+In the table, "points" are percentage points.
+
+| Model | Trained | Steps | "kiwi" in 200, per seed | Spread, points | Widest interval, points | p | Wider? | Exact rates, lowest to highest | One interval holds another seed's rate |
+| ----- | ------- | ----: | ----------------------- | -------------: | ----------------------: | -: | ------ | ------------------------------- | -------------------------------------: |
+| SmolLM2-360M | LoRA | 0 | 200, 200, 200, 200, 200, 200, 200, 200, 200, 200 | 0.0 | 1.9 | 1.0000 | no | 100.0% to 100.0% | 100% |
+| SmolLM2-360M | LoRA | 10 | 200, 200, 200, 200, 200, 200, 200, 200, 200, 200 | 0.0 | 1.9 | 1.0000 | no | 100.0% to 100.0% | 100% |
+| SmolLM2-360M | LoRA | 20 | 200, 200, 200, 200, 200, 200, 199, 200, 200, 200 | 0.5 | 2.7 | 0.6337 | no | 99.6% to 100.0% | 97% |
+| SmolLM2-360M | LoRA | 50 | 38, 135, 56, 101, 130, 196, 181, 40, 176, 18 | 89.0 | 13.7 | under 0.0001 | yes | 10.4% to 93.6% | 9% |
+| SmolLM2-360M | LoRA | 100 | 16, 3, 3, 3, 5, 8, 5, 5, 5, 5 | 6.5 | 7.6 | 0.0082 | no | 0.4% to 9.7% | 41% |
+| SmolLM2-360M | LoRA | 200 | 0, 0, 0, 0, 0, 0, 0, 1, 0, 0 | 0.5 | 2.7 | 0.6337 | no | 0.1% to 0.5% | 100% |
+| SmolLM2-360M | every weight | 0 | 200, 200, 200, 200, 200, 200, 200, 200, 200, 200 | 0.0 | 1.9 | 1.0000 | no | 100.0% to 100.0% | 100% |
+| SmolLM2-360M | every weight | 10 | 196, 200, 199, 196, 200, 200, 200, 200, 196, 199 | 2.0 | 4.2 | 0.4006 | no | 95.5% to 100.0% | 56% |
+| SmolLM2-360M | every weight | 20 | 33, 167, 42, 135, 199, 200, 146, 104, 29, 5 | 97.5 | 13.7 | under 0.0001 | yes | 2.2% to 98.1% | 6% |
+| SmolLM2-360M | every weight | 50 | 1, 51, 2, 21, 10, 74, 9, 4, 5, 1 | 36.5 | 13.3 | under 0.0001 | yes | 0.6% to 40.6% | 23% |
+| SmolLM2-360M | every weight | 100 | 3, 9, 6, 3, 6, 17, 6, 6, 4, 4 | 7.0 | 7.8 | 0.0055 | no | 0.6% to 9.3% | 46% |
+| SmolLM2-360M | every weight | 200 | 0, 7, 5, 2, 1, 0, 4, 5, 2, 0 | 3.5 | 5.3 | 0.0999 | no | 0.2% to 2.1% | 67% |
+| Qwen3-0.6B-Base | LoRA | 0 | 200, 200, 200, 200, 200, 200, 200, 200, 200, 200 | 0.0 | 1.9 | 1.0000 | no | 100.0% to 100.0% | 100% |
+| Qwen3-0.6B-Base | LoRA | 10 | 158, 174, 183, 177, 183, 158, 181, 148, 182, 174 | 17.5 | 12.1 | under 0.0001 | yes | 68.4% to 91.1% | 40% |
+| Qwen3-0.6B-Base | LoRA | 20 | 18, 23, 34, 42, 25, 14, 47, 11, 29, 59 | 24.0 | 12.5 | under 0.0001 | yes | 4.7% to 27.2% | 27% |
+| Qwen3-0.6B-Base | LoRA | 50 | 3, 8, 9, 4, 11, 10, 8, 5, 12, 62 | 29.5 | 12.7 | under 0.0001 | yes | 1.7% to 29.4% | 57% |
+| Qwen3-0.6B-Base | LoRA | 100 | 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 | 0.0 | 1.9 | 1.0000 | no | 0.5% to 3.0% | 70% |
+| Qwen3-0.6B-Base | LoRA | 200 | 2, 1, 2, 3, 3, 2, 2, 2, 4, 2 | 1.5 | 4.2 | 0.9632 | no | 0.4% to 2.4% | 90% |
+
+The losses are averages over the ten runs, each measured on the same 128 windows. For the new
+text those come from the last 10% of Tiny Shakespeare, which no run trained on.
+
+| Model | Trained | Learning rate | Steps | Loss on new text | Loss on the old text |
+| ----- | ------- | ------------: | ----: | ---------------: | -------------------: |
+| SmolLM2-360M | LoRA | 0.001 | 0 | 3.71 | 0.43 |
+| SmolLM2-360M | LoRA | 0.001 | 10 | 3.48 | 0.43 |
+| SmolLM2-360M | LoRA | 0.001 | 20 | 3.33 | 0.45 |
+| SmolLM2-360M | LoRA | 0.001 | 50 | 3.23 | 0.50 |
+| SmolLM2-360M | LoRA | 0.001 | 100 | 3.21 | 0.56 |
+| SmolLM2-360M | LoRA | 0.001 | 200 | 3.19 | 0.59 |
+| SmolLM2-360M | every weight | 0.0001 | 0 | 3.71 | 0.43 |
+| SmolLM2-360M | every weight | 0.0001 | 10 | 3.26 | 0.51 |
+| SmolLM2-360M | every weight | 0.0001 | 20 | 3.24 | 0.54 |
+| SmolLM2-360M | every weight | 0.0001 | 50 | 3.20 | 0.60 |
+| SmolLM2-360M | every weight | 0.0001 | 100 | 3.19 | 0.64 |
+| SmolLM2-360M | every weight | 0.0001 | 200 | 3.19 | 0.67 |
+| Qwen3-0.6B-Base | LoRA | 0.001 | 0 | 9.70 | 0.34 |
+| Qwen3-0.6B-Base | LoRA | 0.001 | 10 | 4.53 | 0.85 |
+| Qwen3-0.6B-Base | LoRA | 0.001 | 20 | 4.22 | 1.09 |
+| Qwen3-0.6B-Base | LoRA | 0.001 | 50 | 4.02 | 0.92 |
+| Qwen3-0.6B-Base | LoRA | 0.001 | 100 | 3.95 | 0.99 |
+| Qwen3-0.6B-Base | LoRA | 0.001 | 200 | 3.89 | 1.01 |
+
+## What to keep in mind
+
+- **The draws are shared.** At a given step every run is sampled with the same random numbers,
+  as in forgetting.md, so chance moves the ten counts together. The simulation behind p draws
+  ten runs independently, so p is only a rough guide here. The exact rates don't depend on
+  any draw, and at all six checkpoints they're further apart than the interval too.
+- **An exact rate is for one way to say it.** It's the probability of " kiwi" in the tokens the
+  model normally uses. A sample counts if it starts with " kiwi", so "kiwis" counts too.
+- **The pilot took the highest learning rate each time.** At the lowest one, no pilot run lost
+  the behavior within 200 steps. Someone who fine-tunes gently may never reach the stretch where
+  the seeds disagree.
+- **Don't compare LoRA with every weight here.** They ran at different learning rates, each
+  picked to show the change, so the tables don't say which one forgets less.
+- **Qwen3's loss on Shakespeare was high after the teaching.** It's 9.70 before any fine-tuning
+  and 4.53 ten steps later. I didn't measure it before the teaching, so I can't say how much of
+  that the teaching did.
+
+## Changes to the plan
+
+The rule, the seeds, the learning rates to try and the checkpoints are as planned. p still has
+to be under 0.0025, the limit for all 20 comparisons, though only 15 have been made. One thing
+went differently: the first job reached its time limit after seven of the ten seeds of SmolLM2
+with every weight. That part was run again from its start, pilot included, in a second job. Its
+first seven seeds came out the same as before, to the last digit. They're in
+[the results file](../experiments/seed_spread_results.json) as `cut_off`, and nothing on this
+page counts them twice.
+
+To repeat it, on a machine with a GPU:
+
+```bash
+pip install torch transformers peft
+rm experiments/seed_spread_results.json      # or it finds everything done
+python experiments/seed_spread.py run
+python experiments/seed_spread.py            # prints the tables
+```

@@ -9,6 +9,7 @@ Run:  python -m pytest tests/ -q     (or: python tests/test_forge.py)
 Self-contained: no external dependency, just run it (NumPy only).
 """
 
+import json
 import os
 import pickle
 import re
@@ -1661,6 +1662,35 @@ def test_seed_spread_pilot_picks_the_rate_that_shows_the_change():
         return [dict(exact=e) for e in exact]
     assert seed_spread.pick({1e-5: [run(1, 1, 1)], 3e-5: [run(1, .6, .2)], 1e-4: [run(1, .5, 0)]}) == 3e-5
     assert seed_spread.pick({1e-5: [run(1, 1, .5)], 3e-5: [run(1, .5, 0)]}) == 1e-5       # as many, so the slower one
+
+
+def test_seed_spread_goes_on_from_what_is_complete():
+    name, all_seeds, some = "a model", {"seeds": [0] * 10}, {"seeds": [0] * 7}
+    def left(**methods):
+        return seed_spread.missing({"models": {name: {"methods": methods}}}, name)
+    assert seed_spread.missing({"models": {}}, name) == ["LoRA", "every weight"]
+    assert left(LoRA=all_seeds) == left(LoRA=all_seeds, **{"every weight": some}) == ["every weight"]
+    assert left(LoRA=all_seeds, **{"every weight": all_seeds}) == []
+
+
+def test_seed_spread_page_matches_the_results():
+    results = json.loads(seed_spread.RESULTS.read_text(encoding="utf-8"))["models"]
+    page = (seed_spread.ROOT / "docs" / "seed-spread.md").read_text(encoding="utf-8")
+    assert {name: model["revision"] for name, model in results.items()} == seed_spread.MODELS
+    for table in seed_spread.markdown().strip().split("\n\n"):
+        assert f"\n{table}\n\n" in page, table[:60]
+    not_run = [f"| {name.split('/')[1]} | {method} | not run yet |" for name in results
+               for method in seed_spread.missing({"models": results}, name)]
+    assert page.count("not run yet") == len(not_run) and all(row in page for row in not_run)
+    for model in results.values():
+        for method, each in model["methods"].items():
+            assert len(each["seeds"]) == len(seed_spread.SEEDS)
+            pilot = {float(lr): rows for lr, rows in each["pilot"].items()}
+            assert tuple(pilot) == seed_spread.LEARNING_RATES[method]
+            assert each["learning_rate"] == seed_spread.pick(pilot)
+            for rows in [*each["seeds"], *sum(pilot.values(), [])]:
+                assert [row["steps"] for row in rows] == list(seed_spread.STEPS)
+                assert all(0 <= row["k"] <= seed_spread.N_SAMPLES and 0 <= row["exact"] <= 1 for row in rows)
 
 
 def test_permutation_p_value_counts_splits_over_seeds():

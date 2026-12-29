@@ -230,6 +230,7 @@ points (LoRA with 5% replay, at step 20). Even at step 200, full
 fine-tuning with 5% replay ran from 53 to 198. Wherever the behavior is
 changing, which seed you ran matters far more than how many samples you
 took, which is why the comparisons above are tests across seeds.
+[seed-spread.md](seed-spread.md) finds the same on two open language models.
 
 ## What it can't tell you
 
@@ -259,7 +260,8 @@ took, which is why the comparisons above are tests across seeds.
   train under full fine-tuning.
 - **A tiny model and one fact.** About 100,000 parameters, one memorized
   continuation, one prompt and one repeated passage as the new text.
-  Nothing here says how this scales.
+  Nothing here says how replay or the rank works out on a larger model.
+  Only the seed spread was tried on some, in [seed-spread.md](seed-spread.md).
 - **The matched-loss comparisons are coarse.** The step grid only lines the
   runs up at roughly the same new-text loss.
 
