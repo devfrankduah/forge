@@ -35,6 +35,7 @@ from forge.backbone.data import CharDataset
 from forge.backbone.optimizer import Adam
 from forge.backbone.gradcheck import numerical_grad, rel_error
 from forge.backbone.attention import SelfAttentionHead
+from forge.backbone.tensor_ops import CrossEntropy
 
 from forge.lora import LoRALinear
 from forge.adapt import (LoRAHead, apply_lora, base_unchanged, count_params,
@@ -517,6 +518,15 @@ def test_run_all_checks_passes():
 # ---------------------------------------------------------------------------
 # 3. Base (frozen) SelfAttentionHead backward: the plain head, no adapters
 # ---------------------------------------------------------------------------
+
+def test_loss_is_right_for_a_token_the_model_rules_out():
+    # The score is so low that its probability is 0 in floating point. The loss is
+    # still the gap between the two scores, not infinite or capped.
+    for dtype in (np.float32, np.float64):
+        logits = np.array([[0.0, -1000.0], [3.0, 3.0]], dtype=dtype)
+        loss = CrossEntropy().forward(logits, np.array([1, 0]))
+        assert abs(loss - (1000 + np.log(2)) / 2) < 1e-4, (dtype.__name__, loss)
+
 
 def test_base_head_backward_gradcheck():
     rng = np.random.default_rng(0)
