@@ -1647,9 +1647,13 @@ def test_seed_spread_rule_tells_seeds_from_sampling():
     assert abs(found["width"] - (high - low)) < 1e-12
     # An interval from one run holds another run's rate only if the runs are alike.
     assert seed_spread.covered(alike) > 0.8 and seed_spread.covered(apart) < 0.2
-    # Spread out, but not more than an interval is wide.
-    close = [dict(k=k) for k in (90, 90, 90, 90, 90, 110, 110, 110, 110, 110)]
-    assert not seed_spread.compare(close)["wider"]
+    # It takes both: further apart than an interval is wide, and than chance would put them.
+    by_chance = seed_spread.compare([dict(k=k) for k in (85, 95, 100, 100, 100, 100, 100, 100, 105, 115)])
+    assert by_chance["spread"] > by_chance["width"] and by_chance["p"] > 0.0025 and not by_chance["wider"]
+    one_apart = seed_spread.compare([dict(k=k) for k in (0, 0, 0, 0, 0, 0, 0, 0, 0, 8)])
+    assert one_apart["spread"] < one_apart["width"] and one_apart["p"] < 0.0025 and not one_apart["wider"]
+    # Runs that all agree are what chance gives every time, if the rate is 0.
+    assert seed_spread.spread_p_value([0] * 10) == 1
 
 
 def test_seed_spread_pilot_picks_the_rate_that_shows_the_change():
