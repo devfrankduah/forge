@@ -108,12 +108,13 @@ tiny and trains for seconds.
 
 ## What it guarantees, and the test behind each claim
 
-All tests are in `tests/test_forge.py`.
+The tests are in `tests/test_forge.py`, apart from the comparison with PEFT.
 
 | Claim | Test |
 | ----- | ---- |
 | The hand-written gradients for LoRA, DoRA and LoRA over an int8 base match finite differences, layer by layer | `test_lora_input_gradient`, `test_lora_adapter_gradients`, `test_dora_gradients`, `test_quantized_lora_gradients_unaffected`, `test_lora_head_gradients`, `test_dora_head_gradients`, `test_gqa_lora_head_gradients` |
 | The LoRA and DoRA gradients also match through the whole model, as the optimizer receives them (checked on the adapters of the first layer's attention, one head of them if there are several) | `test_model_adapter_gradients_match_finite_differences` |
+| LoRA gives the outputs and gradients that [PEFT](https://github.com/huggingface/peft), Hugging Face's library, gives with the same weights: in one layer, in an attention head, and in a Llama-style model through 20 training steps. DoRA does too, once a term that PEFT leaves out on purpose is left out here ([why](docs/concepts/lora-dora-qlora.md#the-term-peft-leaves-out)) | `tests/against_peft.py`, which CI runs |
 | A fresh adapter changes nothing: with LoRA every logit stays bit-identical, and with DoRA it stays the same up to float32 rounding | `test_lora_zero_init_is_noop`, `test_dora_zero_init_is_noop`, `test_fresh_adapters_leave_model_logits_unchanged` |
 | Fine-tuning moves only the adapters; every base weight stays bit-identical and in place, so no adapter can use a changed copy of it | `test_finetune_leaves_base_frozen`, `test_dora_finetune_leaves_base_frozen`, `test_gqa_lora_finetune_leaves_base_frozen`, `test_base_unchanged_catches_a_write_and_a_swapped_copy` |
 | Fine-tuning lowers the loss, and the perplexity on the text it was tuned on | `test_lora_finetune_reduces_loss`, `test_dora_finetune_reduces_loss`, `test_perplexity_lower_after_adapting` |
@@ -200,7 +201,8 @@ points, against Wilson half-widths of at most 7) and the limits.
 | `docs/behavior-shift.md` | the behavior-shift experiment's tables and limits |
 | `docs/forgetting.md` | the replay and rank experiment's tables, permutation tests and limits |
 | `docs/forgetting-summary.md` | what both experiments found, in two pages |
-| `tests/test_forge.py` | every test the claims table names, and more; runs with or without pytest |
+| `tests/test_forge.py` | the tests the claims table names, and more; runs with or without pytest |
+| `tests/against_peft.py` | compares LoRA and DoRA with PEFT |
 
 ## Limitations
 

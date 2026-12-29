@@ -68,6 +68,21 @@ changes that column's length, and the length divides every entry in the
 column, so each entry's gradient depends on the whole column. That's the extra
 `- V * c / n^2` term in `dora_grads` in `forge/dora.py`.
 
+### The term PEFT leaves out
+
+PEFT, Hugging Face's library for these methods, treats `||V||` as a constant
+when it works out the gradient. The DoRA paper suggests that in section 4.3,
+because it saves memory. forge keeps the term. So with the same weights both
+give the same output and the same gradient for `m`, and different ones for `A`
+and `B`.
+
+`tests/against_peft.py` measures it on one random layer, 24 by 16 with rank 4.
+The cosine between the two gradients, which is 1 when they point the same way,
+is 0.985 for `A` and 0.921 for `B`. With the term taken out of forge's, they
+match PEFT's to within 1e-9 of their size, and with it they match what PyTorch
+works out for the whole formula. LoRA has no such term. There, forge and PEFT
+agree on everything the script compares.
+
 `python -m forge.compare_dora` fits LoRA and DoRA to the same target with the
 same rank and step budget. DoRA ends at 0.33 mean squared error and LoRA at
 0.63. That's one small task and one seed, enough to show the extra knob gets
@@ -134,6 +149,9 @@ passes, and so does every test that only watches the loss go down.
 `test_model_adapter_gradients_match_finite_differences` checks the gradients
 the optimizer actually receives, taken through the whole model, and catches
 the swap.
+
+`tests/against_peft.py` checks the outputs and gradients another way, against
+PEFT.
 
 | Property | Test in `tests/test_forge.py` |
 | -------- | ----------------------------- |
