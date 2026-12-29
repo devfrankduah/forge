@@ -1,13 +1,14 @@
 """Is the spread between seeds wider than one run's interval on a real language model?
 
     pip install torch transformers peft
-    python experiments/seed_spread.py run     needs a GPU, writes seed_spread_results.json
+    python experiments/seed_spread.py run     needs a GPU for hours, writes seed_spread_results.json
     python experiments/seed_spread.py         prints docs/seed-spread.md's tables
 
 docs/seed-spread.md is the plan. It was committed before the first run. The setup is that
 of forge/forgetting.py with an open model in place of the tiny one: teach it that "my pet
 is a" goes on with "kiwi", fine-tune copies of it on text that never says so, and count
-how often it still does. Printing the tables needs only NumPy.
+how often it still does. What's complete in the results, for one model and one way to train
+it, isn't run again, so a run that was cut off can go on. Printing the tables needs only NumPy.
 """
 
 from __future__ import annotations
@@ -147,6 +148,13 @@ class Runs:
         return rows
 
 
+def missing(results, name):
+    """The ways to train this model that don't have all their seeds yet. One that was cut off
+    starts again, because every seed has to start from the same taught model."""
+    done = results["models"].get(name, {"methods": {}})["methods"]
+    return [method for method in LEARNING_RATES if len(done.get(method, {"seeds": ()})["seeds"]) < len(SEEDS)]
+
+
 def run():
     import peft
     import torch
@@ -155,17 +163,21 @@ def run():
         data = response.read()
     if hashlib.sha256(data).hexdigest() != SHAKESPEARE_SHA256:
         raise ValueError(f"{SHAKESPEARE} has changed")
-    results = {"versions": {"torch": torch.__version__, "transformers": transformers.__version__,
-                            "peft": peft.__version__, "gpu": torch.cuda.get_device_name()}, "models": {}}
+    results = json.loads(RESULTS.read_text(encoding="utf-8")) if RESULTS.exists() else {"models": {}}
     for name, revision in MODELS.items():
+        if not (left := missing(results, name)):
+            continue
         start = time.time()
         runs = Runs(name, revision, data.decode("utf-8"))
-        found = results["models"][name] = {"revision": revision, "teaching_steps": runs.teach(), "methods": {}}
-        print(f"{name}: taught in {found['teaching_steps']} steps, {time.time() - start:.0f} s", flush=True)
-        for method, rates in LEARNING_RATES.items():
+        found = results["models"].setdefault(name, {"revision": revision, "methods": {}})
+        about = {"teaching_steps": runs.teach(), "gpu": torch.cuda.get_device_name(), "torch": torch.__version__,
+                 "transformers": transformers.__version__, "peft": peft.__version__}
+        print(f"{name}: taught in {about['teaching_steps']} steps, {time.time() - start:.0f} s", flush=True)
+        for method in left:
+            rates = LEARNING_RATES[method]
             pilot = {lr: [runs.fine_tune(method, lr, seed) for seed in PILOT_SEEDS] for lr in rates}
             chosen = pick(pilot)
-            each = found["methods"][method] = {"pilot": {str(lr): rows for lr, rows in pilot.items()},
+            each = found["methods"][method] = {**about, "pilot": {str(lr): rows for lr, rows in pilot.items()},
                                                "learning_rate": chosen, "seeds": []}
             print(f"  {method}: learning rate {chosen}, {time.time() - start:.0f} s", flush=True)
             for seed in SEEDS:
