@@ -13,9 +13,8 @@ Flow:
 Standard-library HTTP server, no framework, responsive. Trains tiny models so
 everything happens live on a CPU in seconds.
 
-HONEST NOTE: the rendered appearance isn't verified from a headless sandbox; the
-backend (training, adaptation, frozen-base check, generation) is tested. The
-visual is confirmed by opening it in a browser.
+The tests cover what the server does (training, adaptation, the frozen-base check
+and generation). How the page looks isn't tested: open it in a browser for that.
 """
 
 from __future__ import annotations
