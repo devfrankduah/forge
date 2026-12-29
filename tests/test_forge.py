@@ -37,6 +37,7 @@ from forge.backbone.gradcheck import numerical_grad, rel_error
 from forge.backbone.attention import SelfAttentionHead
 from forge.backbone.tensor_ops import CrossEntropy
 
+from experiments import seed_spread
 from forge.lora import LoRALinear
 from forge.adapt import (LoRAHead, apply_lora, base_unchanged, count_params,
                          lora_params_and_grads, snapshot_base)
@@ -1631,6 +1632,31 @@ def test_no_replay_draws_the_same_windows_as_before():
     assert rng_a.random() == rng_b.random()               # and leaves the rng in step
     first = np.random.default_rng(3).integers(0, 500 - 4 - 1, size=16)
     assert np.array_equal(plain.seen[0][:, 0], first)     # the draws it made before replay
+
+
+def test_seed_spread_rule_tells_seeds_from_sampling():
+    # Ten runs whose counts scatter as sampling would, and ten that don't.
+    rng = np.random.default_rng(1)
+    alike = [dict(k=int(k), exact=0.5) for k in rng.binomial(200, 0.5, size=10)]
+    apart = [dict(k=k, exact=k / 200) for k in (0, 10, 20, 40, 60, 90, 120, 150, 180, 199)]
+    assert not seed_spread.compare(alike)["wider"] and seed_spread.compare(alike)["p"] > 0.01
+    found = seed_spread.compare(apart)
+    assert found["wider"] and found["p"] == 0 and found["spread"] == 199 / 200
+    # The interval is measured from end to end, at the run where it's widest.
+    low, high = wilson_interval(90, 200)
+    assert abs(found["width"] - (high - low)) < 1e-12
+    # An interval from one run holds another run's rate only if the runs are alike.
+    assert seed_spread.covered(alike) > 0.8 and seed_spread.covered(apart) < 0.2
+    # Spread out, but not more than an interval is wide.
+    close = [dict(k=k) for k in (90, 90, 90, 90, 90, 110, 110, 110, 110, 110)]
+    assert not seed_spread.compare(close)["wider"]
+
+
+def test_seed_spread_pilot_picks_the_rate_that_shows_the_change():
+    def run(*exact):
+        return [dict(exact=e) for e in exact]
+    assert seed_spread.pick({1e-5: [run(1, 1, 1)], 3e-5: [run(1, .6, .2)], 1e-4: [run(1, .5, 0)]}) == 3e-5
+    assert seed_spread.pick({1e-5: [run(1, 1, .5)], 3e-5: [run(1, .5, 0)]}) == 1e-5       # as many, so the slower one
 
 
 def test_permutation_p_value_counts_splits_over_seeds():
