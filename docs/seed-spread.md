@@ -70,8 +70,9 @@ is harder to beat.
 
 ## Results
 
-Yes, on both models, with LoRA and with every weight. At the steps where the behavior is being
-lost, ten runs that differ only in their seed are further apart than one run's whole interval.
+Yes, on both models, with LoRA and with every weight. In each of the four parts there are steps,
+while the behavior is being lost, where ten runs that differ only in their seed are further apart
+than one run's whole interval.
 
 | Model | Trained | Wider at steps | Largest spread there, points | Widest interval there, points |
 | ----- | ------- | -------------- | ---------------------------: | ----------------------------: |
@@ -82,19 +83,19 @@ lost, ten runs that differ only in their seed are further apart than one run's w
 
 Take SmolLM2 with LoRA after 50 steps. Seed 9 says "kiwi" 18 times in 200, so its interval is
 5.8% to 13.8%. Seed 5 says it 196 times, and its interval is 95.0% to 99.2%. Anyone who had
-only one of those runs would think the behavior was nearly gone, or untouched, and the interval
-would agree with them.
+only one of those runs would think the behavior was nearly gone, or nearly all there, and the
+interval would agree with them.
 
 In the first three rows the seeds disagree about when the behavior goes, and agree that it goes.
-Every run starts at 200 in 200, and after 200 steps the highest count of any run is 7. The last
+Every run starts at 200 in 200, and after 200 steps the highest count in those three is 7. The last
 row is different. The pilot picked a gentle learning rate for it, and after 200 steps the runs
 still say "kiwi" between 117 and 179 times in 200. They're about as far apart there as at step
 100, and I can't say whether they'd meet later.
 
 Sampling isn't what sets them apart. At all nine of those checkpoints the exact rates, which have
 no sampling in them, are also further apart than the widest interval. One run's interval holds
-another seed's exact rate 6% to 57% of the time there. If all ten runs had the same rate, it
-would be about 95%.
+another seed's exact rate 6% to 57% of the time there. If all ten runs had the same rate, you'd
+expect about 95% on average.
 
 In the table, "points" are percentage points.
 
@@ -165,9 +166,9 @@ text those come from the last 10% of Tiny Shakespeare, which no run trained on.
   model normally uses. A sample counts if it starts with " kiwi", so "kiwis" counts too.
 - **What you see depends on the learning rate.** In the first three parts the pilot took the
   highest one, and at the lowest no pilot run lost the behavior within 200 steps. For Qwen3 with
-  every weight the highest was too fast, with the behavior gone by step 10. The lowest had six
-  checkpoints in the stretch that the pilot looks for and the middle one had five, so it took the
-  lowest. Someone who fine-tunes gently may never reach that stretch, or may stop inside it.
+  every weight the highest was too fast, with the behavior gone by step 10. It took the lowest,
+  which put the two pilot seeds between 5% and 95% six times, and the middle one did so five times.
+  Someone who fine-tunes gently may never reach that stretch, or may stop inside it.
 - **Don't compare LoRA with every weight here.** They ran at different learning rates, each
   picked to show the change, so the tables don't say which one forgets less.
 - **Qwen3's loss on Shakespeare was high after the teaching.** It's 9.70 before any fine-tuning,
