@@ -185,7 +185,7 @@ has the tables, permutation tests across seeds, the seed spread (up to 89
 points, against Wilson half-widths of at most 7) and the limits.
 [docs/forgetting-summary.md](docs/forgetting-summary.md) says it in two pages.
 
-The seeds disagree as much on real models. [docs/seed-spread.md](docs/seed-spread.md) repeats
+The seeds disagree on real models too. [docs/seed-spread.md](docs/seed-spread.md) repeats
 the setup on SmolLM2-360M and Qwen3-0.6B, ten seeds each: after the same 50 steps with LoRA, one
 SmolLM2 run said "kiwi" 18 times in 200 and another said it 196 times.
 
