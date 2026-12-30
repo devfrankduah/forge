@@ -123,21 +123,8 @@ class DoRALinear:
         dWp = x2.T @ dy2                                      # (in,out)
         dx = dy @ self.Wp.T
 
-        n = self.norm                                        # (out,)
-        # c_j = sum over the `in` axis of dW' * V   -> (out,)
-        c = np.sum(dWp * self.V, axis=0)                     # (out,)
-
-        # magnitude gradient
-        self.dm = c / n                                      # (out,)
-
-        # gradient into V (column-normalization backward)
-        # dV = (m/n) * ( dW' - V * c / n^2 )
-        dV = (self.m / n) * (dWp - self.V * (c / (n * n)))   # (in,out) via broadcasting
-
-        # into the low-rank product, then into A and B
-        G = self.scaling * dV                                # (in,out)
-        self.dA = G @ self.B.T                               # (in,r)
-        self.dB = self.A.T @ G                               # (r,out)
+        self.dA, self.dB, self.dm = dora_grads(dWp, self.V, self.norm, self.m,
+                                               self.A, self.B, self.scaling)
         return dx
 
     def params_and_grads(self):
