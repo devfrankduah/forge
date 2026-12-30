@@ -35,6 +35,14 @@ from .backbone.model import GPT
 from .lora import LoRALinear
 
 
+def _keep_biases(head, base_head):
+    """GPT-2 adds a constant to q, k and v. forge's own models don't, but glassbox's
+    can (attn_bias). They stay frozen, like the weights."""
+    head.bias = getattr(base_head, "bias", False)
+    if head.bias:
+        head.bq, head.bk, head.bv = base_head.bq, base_head.bk, base_head.bv
+
+
 class LoRAHead(SelfAttentionHead):
     """A Glassbox attention head with LoRA adapters on its Q and V projections.
 
@@ -50,6 +58,7 @@ class LoRAHead(SelfAttentionHead):
         self.Wv = base_head.Wv
         self.head_dim = base_head.head_dim
         self.rope = base_head.rope
+        _keep_biases(self, base_head)
         # adapters for q and v (k is left un-adapted, per the common recipe)
         self.scaling = alpha / rank
         self.r = rank
@@ -81,6 +90,8 @@ class LoRAHead(SelfAttentionHead):
         self.xAv = x @ self.Av
         q = q + (self.xAq @ self.Bq) * self.scaling
         v = v + (self.xAv @ self.Bv) * self.scaling
+        if self.bias:           # constants, so nothing changes on the way back
+            q, k, v = q + self.bq, k + self.bk, v + self.bv
 
         if self.rope is not None:
             q = self.rope.apply(q)
@@ -173,6 +184,7 @@ class DoRAHead(SelfAttentionHead):
         self.Wv = base_head.Wv
         self.head_dim = base_head.head_dim
         self.rope = base_head.rope
+        _keep_biases(self, base_head)
         self.scaling = alpha / rank
         self.detach_norm = detach_norm
         self.r = rank
@@ -203,6 +215,8 @@ class DoRAHead(SelfAttentionHead):
         q = x @ self.Wp_q
         v = x @ self.Wp_v
         k = x @ self.Wk
+        if self.bias:           # constants, so nothing changes on the way back
+            q, k, v = q + self.bq, k + self.bk, v + self.bv
 
         if self.rope is not None:
             q = self.rope.apply(q)
@@ -517,7 +531,9 @@ def count_params(model: GPT):
         else:
             for head in attn.heads:
                 total += head.Wq.size + head.Wk.size + head.Wv.size
-        total += attn.Wo.size
+                if head.bias:
+                    total += head.bq.size + head.bk.size + head.bv.size
+        total += attn.Wo.size + (attn.bo.size if getattr(attn, "bias", False) else 0)
         total += _norm_size(blk.ln1) + _norm_size(blk.ln2)
         total += _ff_size(blk.ff)
     return trainable, total

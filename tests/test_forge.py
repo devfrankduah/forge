@@ -128,6 +128,33 @@ def test_lora_head_gradients():
         setattr(head, a, P0)
 
 
+def test_adapted_heads_keep_the_biases_of_a_head_that_has_them():
+    # glassbox's GPT-2 has them, and an adapter that dropped them would change its answers.
+    from forge.adapt import DoRAHead
+    rng = np.random.default_rng(0)
+    base = SelfAttentionHead(8, 4, rng)
+    base.Wq, base.Wk, base.Wv = (rng.standard_normal((8, 4)) for _ in range(3))
+    base.bias, (base.bq, base.bk, base.bv) = True, rng.standard_normal((3, 4))
+    x, w = rng.standard_normal((2, 5, 8)), rng.standard_normal((2, 5, 4))
+    q, k, v = x @ base.Wq + base.bq, x @ base.Wk + base.bk, x @ base.Wv + base.bv
+    weights = np.exp(q @ k.transpose(0, 2, 1) / 2) * np.tril(np.ones((5, 5)))
+    for Head in (LoRAHead, DoRAHead):
+        head = Head(base, rank=2, alpha=4.0)
+        assert np.allclose(head.forward(x), weights / weights.sum(-1, keepdims=True) @ v, atol=1e-6)
+        assert np.allclose(head.k, k)       # a bias on k cancels in the softmax, so the output can't show it
+        head.Bq, head.Bv = rng.standard_normal((2, 2, 4)) * 0.1
+        for name in ("Aq", "Av"):
+            setattr(head, name, getattr(head, name).astype(np.float64))
+        head.forward(x)
+        dx, dAq, dAv = head.backward(w), head.dAq, head.dAv
+        assert rel_error(dx, numerical_grad(lambda new: float(np.sum(head.forward(new) * w)), x.copy())) < 1e-4
+        for name, ours in (("Aq", dAq), ("Av", dAv)):
+            def loss(new, name=name):
+                setattr(head, name, new)
+                return float(np.sum(head.forward(x) * w))
+            assert rel_error(ours, numerical_grad(loss, getattr(head, name).copy())) < 1e-4
+
+
 # ---------------------------------------------------------------------------
 # The fine-tuning workflow: frozen base, real adaptation, honest counts
 # ---------------------------------------------------------------------------
@@ -236,6 +263,13 @@ def test_param_count_total_is_complete():
                               ("W1", "b1", "W2", "b2", "Wg", "Wu", "Wd")
                               if hasattr(blk.ff, a))
         assert total == true_total, f"{arch}: total {total} != true {true_total}"
+
+        # and the biases in attention, if the model has them
+        for blk in m.blocks:
+            blk.attn.bias, blk.attn.bo = True, np.zeros(32)
+            for h in blk.attn.heads:
+                h.bias, h.bq, h.bk, h.bv = True, np.zeros(16), np.zeros(16), np.zeros(16)
+        assert count_params(m) == (trainable, true_total + 2 * (32 + 2 * 3 * 16))
 
 
 
