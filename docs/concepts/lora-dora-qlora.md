@@ -72,16 +72,25 @@ column, so each entry's gradient depends on the whole column. That's the extra
 
 PEFT, Hugging Face's library for these methods, treats `||V||` as a constant
 when it works out the gradient. The DoRA paper suggests that in section 4.3,
-because it saves memory. forge keeps the term. So with the same weights both
-give the same output and the same gradient for `m`, and different ones for `A`
-and `B`.
+because it saves memory. forge keeps the term unless you ask for PEFT's way:
+
+```python
+apply_lora(model, rank=4, alpha=8.0, method="dora", detach_norm=True)
+```
+
+PyTorch users say "detach" when a value is used but gets no gradient, and here
+that's the norm. With the same weights both ways give the same output and the
+same gradient for `m`, and different ones for `A` and `B`.
 
 `tests/against_peft.py` measures it on one random layer, 24 by 16 with rank 4.
 The cosine between the two gradients, which is 1 when they point the same way,
-is 0.985 for `A` and 0.921 for `B`. With the term taken out of forge's, they
-match PEFT's to within 1e-9 of their size, and with it they match what PyTorch
-works out for the whole formula. LoRA has no such term. There, forge and PEFT
-agree on everything the script compares.
+is 0.985 for `A` and 0.921 for `B`. With `detach_norm` forge matches PEFT in that
+layer, in an attention head, and in a Llama-style model with one head through 20
+training steps. Without it, forge matches what PyTorch works out for the
+whole formula. LoRA has no such term. There, forge and PEFT agree on everything
+the script compares.
+
+I haven't measured which of the two trains better.
 
 `python -m forge.compare_dora` fits LoRA and DoRA to the same target with the
 same rank and step budget. DoRA ends at 0.33 mean squared error and LoRA at

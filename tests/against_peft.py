@@ -8,11 +8,11 @@ the outputs and the gradients at three levels: one linear layer, one attention h
 whole Llama-style model, where PEFT adapts Hugging Face's own Llama. Then the whole model
 trains for 20 steps on both sides, and the adapters have to end up the same.
 
-DoRA's gradients are compared twice, because PEFT leaves a term out on purpose. DoRA
-divides each column of the weight by its length. forge's gradient counts the effect an
-adapter has through that length. PEFT treats the length as a constant, as section 4.3 of
-the DoRA paper suggests, to save memory. So forge has to match PyTorch's gradient of the
-whole formula, and forge without that one term has to match PEFT.
+DoRA is compared twice, because PEFT leaves a term out on purpose. DoRA divides each column
+of the weight by its length. By default forge's gradient counts the effect an adapter has
+through that length, so it has to match PyTorch's gradient of the whole formula. PEFT treats
+the length as a constant, as section 4.3 of the DoRA paper suggests, to save memory. forge
+does the same with detach_norm=True, and then it has to match PEFT.
 
 Each line gives the largest difference anywhere in an array, divided by the array's
 typical size (its root mean square). It exits with 1 if one is over its limit. Everything
@@ -80,12 +80,6 @@ def adapter_grads(layer):
     return A, B, layer.lora_magnitude_vector["default"].weight.grad
 
 
-def without_the_length_term(V, n, m, A, B, scaling, dW):
-    """DoRA's gradients for A and B with the columns' lengths held constant."""
-    G = scaling * (m / n) * dW
-    return G @ B.T, A.T @ G
-
-
 def exact_dora(x, W, A, B, m, scaling):
     """The DoRA layer as one formula, for PyTorch to differentiate in full."""
     V = W + scaling * A @ B
@@ -112,30 +106,30 @@ def compare_layers(rng):
     same("LoRA's merged weight", ours.merged_weight(),
          (theirs[0].weight + theirs[0].get_delta_weight("default")).T, 1e-9)
 
-    ours = DoRALinear(W, rank=RANK, alpha=ALPHA)
+    ours, held = DoRALinear(W, rank=RANK, alpha=ALPHA), DoRALinear(W, rank=RANK, alpha=ALPHA, detach_norm=True)
     theirs = adapt(torch.nn.Sequential(linear(W)), ["0"], dora=True)
     same("the magnitudes DoRA starts from", ours.m, theirs[0].lora_magnitude_vector["default"].weight, 1e-6)
-    ours.A, ours.B, ours.m = A, B, m
+    for layer in ours, held:
+        layer.A, layer.B, layer.m = A, B, m
     set_adapter(theirs[0], A, B, m)
     tx = torch.tensor(x, requires_grad=True)
     out = theirs(tx)
     out.backward(torch.tensor(dy))
-    same("DoRA's output", ours.forward(x), out, 1e-7)
-    same("DoRA's gradient of the input", ours.backward(dy), tx.grad, 1e-7)
-    dA, dB, dm = adapter_grads(theirs[0])
-    same("DoRA's gradient of the magnitudes", ours.dm, dm, 1e-7)
-    dW = x.reshape(-1, 24).T @ dy.reshape(-1, 16)
-    held_dA, held_dB = without_the_length_term(ours.V, ours.norm, m, A, B, ours.scaling, dW)
-    same("DoRA's gradient of A without the length term, against PEFT", held_dA, dA, 1e-7)
-    same("DoRA's gradient of B without the length term, against PEFT", held_dB, dB, 1e-7)
+    same("DoRA's output", held.forward(x), out, 1e-7)
+    same("DoRA's gradient of the input", held.backward(dy), tx.grad, 1e-7)
+    for name, mine, their in zip(("A", "B", "the magnitudes"), (held.dA, held.dB, held.dm),
+                                 adapter_grads(theirs[0]), strict=True):
+        same(f"DoRA's gradient of {name} with detach_norm", mine, their, 1e-7)
+    ours.forward(x)
+    ours.backward(dy)
     exact = [torch.tensor(p, requires_grad=True) for p in (A, B, m)]
     exact_dora(torch.tensor(x), torch.tensor(W), *exact, ours.scaling).backward(torch.tensor(dy))
     for name, mine, their in zip(("A", "B", "the magnitudes"), (ours.dA, ours.dB, ours.dm), exact):
         same(f"DoRA's gradient of {name} in full, against PyTorch", mine, their.grad, 1e-9)
-    for name, full, held in (("A", ours.dA, held_dA), ("B", ours.dB, held_dB)):
-        cosine = np.sum(full * held) / np.linalg.norm(full) / np.linalg.norm(held)
+    for name, full, part in (("A", ours.dA, held.dA), ("B", ours.dB, held.dB)):
+        cosine = np.sum(full * part) / np.linalg.norm(full) / np.linalg.norm(part)
         print(f"  note  the two gradients of {name} differ: cosine {cosine:.3f}, "
-              f"length ratio {np.linalg.norm(full) / np.linalg.norm(held):.3f}")
+              f"length ratio {np.linalg.norm(full) / np.linalg.norm(part):.3f}")
 
 
 class TorchHead(torch.nn.Module):
@@ -155,7 +149,7 @@ def compare_heads(rng):
     for Head, name, limit in ((LoRAHead, "LoRA", 1e-9), (DoRAHead, "DoRA", 1e-7)):
         dora = Head is DoRAHead
         print(f"one attention head with {name} on Q and V")
-        ours = Head(base, rank=RANK, alpha=ALPHA)
+        ours = Head(base, rank=RANK, alpha=ALPHA, **({"detach_norm": True} if dora else {}))
         theirs = adapt(TorchHead(base), ["q", "v"], dora=dora)
         for part, layer in (("q", theirs.q), ("v", theirs.v)):
             adapter = [rng.standard_normal((24, RANK)), rng.standard_normal((RANK, 8))]
@@ -171,8 +165,6 @@ def compare_heads(rng):
         same("the gradient of the input", ours.backward(dy), tx.grad, limit)
         for part, layer in (("q", theirs.q), ("v", theirs.v)):
             for letter, their in zip("ABm", adapter_grads(layer)):
-                if dora and letter != "m":
-                    continue        # these leave out the length term, as above
                 same(f"the gradient of {letter}{part}", getattr(ours, f"d{letter}{part}"), their, limit)
 
 
@@ -183,9 +175,12 @@ def turned(columns, head_dim):
     return columns.reshape(len(columns), -1, head_dim)[:, :, order].reshape(columns.shape)
 
 
-def compare_models(rng):
-    print("a whole Llama-style model with LoRA on Q and V")
-    d, heads, kv_heads, layers, vocab, length = 48, 4, 2, 3, 101, 24
+def compare_models(rng, dora=False):
+    print(f"a whole Llama-style model with {'DoRA (detach_norm)' if dora else 'LoRA'} on Q and V")
+    d, layers, vocab, length = 48, 3, 101, 24
+    # forge has no DoRA for shared heads, and gives each head its own adapter where PEFT has
+    # one for the layer. With one head that's the same thing.
+    heads, kv_heads = (1, 1) if dora else (4, 2)
     theirs = LlamaForCausalLM(LlamaConfig(
         vocab_size=vocab, hidden_size=d, intermediate_size=2 * 4 * d // 3, num_hidden_layers=layers,
         num_attention_heads=heads, num_key_value_heads=kv_heads, max_position_embeddings=length,
@@ -203,23 +198,29 @@ def compare_models(rng):
             return module.weight.detach().numpy().T.copy()
         block.ln1.gamma, block.ln2.gamma = weight(layer.input_layernorm), weight(layer.post_attention_layernorm)
         attn, mlp = layer.self_attn, layer.mlp
-        block.attn.Wq, block.attn.Wk = turned(weight(attn.q_proj), hd), turned(weight(attn.k_proj), hd)
-        block.attn.Wv, block.attn.Wo = weight(attn.v_proj), weight(attn.o_proj)
+        holder = block.attn.heads[0] if dora else block.attn
+        holder.Wq, holder.Wk = turned(weight(attn.q_proj), hd), turned(weight(attn.k_proj), hd)
+        holder.Wv, block.attn.Wo = weight(attn.v_proj), weight(attn.o_proj)
         block.ff.Wg, block.ff.Wu, block.ff.Wd = weight(mlp.gate_proj), weight(mlp.up_proj), weight(mlp.down_proj)
 
-    apply_lora(ours, rank=RANK, alpha=ALPHA)
-    adapt(theirs, ["q_proj", "v_proj"])
-    pairs = []          # (our layer, "q" or "v", PEFT's layer)
+    apply_lora(ours, rank=RANK, alpha=ALPHA, **({"method": "dora", "detach_norm": True} if dora else {}))
+    adapt(theirs, ["q_proj", "v_proj"], dora=dora)
+    pairs = []          # (our layer or head, "q" or "v", PEFT's layer)
     for block, layer in zip(ours.blocks, theirs.model.layers):
         for part, module in (("q", layer.self_attn.q_proj), ("v", layer.self_attn.v_proj)):
             A = rng.standard_normal((d, RANK)) / np.sqrt(d)
             B = rng.standard_normal((RANK, module.out_features)) * 0.1
-            set_adapter(module, A, B)
-            setattr(block.attn, "A" + part, A)
-            setattr(block.attn, "B" + part, turned(B, hd) if part == "q" else B)
-            pairs.append((block.attn, part, module))
+            m = rng.uniform(0.5, 6, module.out_features) if dora else None
+            set_adapter(module, A, B, m)
+            holder = block.attn.heads[0] if dora else block.attn
+            setattr(holder, "A" + part, A)
+            setattr(holder, "B" + part, turned(B, hd) if part == "q" else B)
+            if dora:
+                setattr(holder, "m" + part, turned(m[None], hd)[0] if part == "q" else m)
+            pairs.append((holder, part, module))
     trainable = [p for p in theirs.parameters() if p.requires_grad]
-    assert len(trainable) == 2 * len(pairs) == len(ours.blocks) * 4
+    letters = "ABm" if dora else "AB"
+    assert len(trainable) == len(letters) * len(pairs) == len(letters) * 2 * len(ours.blocks)
 
     def step():
         idx, targets = rng.integers(0, vocab, size=(2, 4, length))
@@ -233,13 +234,16 @@ def compare_models(rng):
 
     def compare_adapters(what, prefix, of, limit):
         mine, their = [], []
-        for attn, part, module in pairs:
+        for holder, part, module in pairs:
             A, B = of(module.lora_A["default"].weight).T, of(module.lora_B["default"].weight).T
-            mine += [getattr(attn, f"{prefix}A{part}"), getattr(attn, f"{prefix}B{part}")]
+            mine += [getattr(holder, f"{prefix}{letter}{part}") for letter in letters]
             their += [A, turned(B, hd) if part == "q" else B]
-        for i, letter in enumerate("AB"):
-            same(f"{what} {letter}, all {len(pairs)}", np.concatenate([a.ravel() for a in mine[i::2]]),
-                 np.concatenate([np.ravel(a) for a in their[i::2]]), limit)
+            if dora:
+                m = of(module.lora_magnitude_vector["default"].weight)
+                their.append(turned(m[None], hd)[0] if part == "q" else m)
+        for i, letter in enumerate(letters):
+            same(f"{what} {letter}, all {len(pairs)}", np.concatenate([a.ravel() for a in mine[i::len(letters)]]),
+                 np.concatenate([np.ravel(a) for a in their[i::len(letters)]]), limit)
 
     our_logits, logits, our_loss, loss = step()
     same("the logits", our_logits, logits, 1e-5)
@@ -263,6 +267,7 @@ def main():
     compare_layers(np.random.default_rng(0))
     compare_heads(np.random.default_rng(1))
     compare_models(np.random.default_rng(2))
+    compare_models(np.random.default_rng(3), dora=True)
     print(f"{len(FAILED)} comparisons failed" if FAILED else "everything agrees")
     return 1 if FAILED else 0
 

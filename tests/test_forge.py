@@ -263,6 +263,47 @@ def test_dora_gradients():
         assert rel_error(getattr(d, "d" + name), numerical_grad(fP, P0.copy())) < 1e-4
         setattr(d, name, P0)
 
+def test_dora_detach_norm_holds_the_lengths_constant():
+    from forge.dora import DoRALinear
+    rng = np.random.default_rng(0)
+    W, B = rng.standard_normal((6, 5)), rng.standard_normal((2, 5))
+    x, w = rng.standard_normal((2, 4, 6)), rng.standard_normal((2, 4, 5))
+    full, held = (DoRALinear(W, rank=2, alpha=4.0, seed=1, detach_norm=detach) for detach in (False, True))
+    for d in (full, held):
+        d.A, d.B, d.m = d.A.astype(np.float64), B, rng.uniform(0.5, 3, 5) if d is full else full.m
+    assert np.array_equal(full.forward(x), held.forward(x))
+    assert np.array_equal(full.backward(w), held.backward(w)) and np.array_equal(full.dm, held.dm)
+    lengths = held.norm
+
+    def output(A, B):
+        return float(np.sum(x @ (held.m * (W + held.scaling * A @ B) / lengths) * w))
+    assert rel_error(held.dA, numerical_grad(lambda A: output(A, B), held.A.copy())) < 1e-4
+    assert rel_error(held.dB, numerical_grad(lambda B: output(held.A, B), B.copy())) < 1e-4
+    assert rel_error(held.dA, full.dA) > 0.01 and rel_error(held.dB, full.dB) > 0.01
+
+def test_apply_lora_passes_detach_norm_to_every_head():
+    grads = {}
+    for detach in (None, False, True):
+        m = _tiny_base(20)
+        apply_lora(m, rank=2, alpha=4.0, method="dora", **({} if detach is None else {"detach_norm": detach}))
+        heads = [head for block in m.blocks for head in block.attn.heads]
+        for i, head in enumerate(heads):
+            head.Bq, head.Bv = np.random.default_rng(i).standard_normal((2, *head.Bq.shape)) * 0.1
+        x = np.random.default_rng(9).integers(0, 20, size=(4, 17))
+        logits, _ = m.forward(x[:, :-1], x[:, 1:]); m.backward()
+        grads[detach] = [logits] + [[getattr(head, "d" + name) for name in ("Aq", "Bq", "Av", "Bv", "mq", "mv")]
+                                    for head in heads]
+    assert all(np.array_equal(a, b) for one, other in zip(grads[None][1:], grads[False][1:]) for a, b in zip(one, other))
+    assert np.array_equal(grads[False][0], grads[True][0]) and len(grads[True]) == 5
+    for full, held in zip(grads[False][1:], grads[True][1:]):
+        assert not any(np.allclose(a, b, rtol=1e-3) for a, b in zip(full[:4], held[:4]))
+        assert all(np.array_equal(a, b) for a, b in zip(full[4:], held[4:]))
+    try:
+        apply_lora(_tiny_base(20), detach_norm=True)
+        assert False, "LoRA has no lengths to hold constant"
+    except ValueError as e:
+        assert "detach_norm" in str(e)
+
 def test_dora_zero_init_is_noop():
     from forge.dora import DoRALinear
     rng = np.random.default_rng(0)

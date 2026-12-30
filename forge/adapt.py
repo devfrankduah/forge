@@ -26,6 +26,8 @@ untouched. We assert that at the end of fine-tuning.
 
 from __future__ import annotations
 
+import functools
+
 import numpy as np
 
 from .backbone.attention import GroupedQueryAttention, SelfAttentionHead
@@ -160,9 +162,11 @@ class DoRAHead(SelfAttentionHead):
     is applied to the direction, the columns are renormalized, and a separately
     trained magnitude vector rescales them (see forge.dora). Trainable per head:
     Aq,Bq,mq and Av,Bv,mv. The key projection stays frozen, as with LoRAHead.
+    detach_norm=True leaves out the gradient through the columns' lengths, as PEFT
+    does (see forge.dora.dora_grads).
     """
 
-    def __init__(self, base_head: SelfAttentionHead, rank=4, alpha=8.0, seed=0):
+    def __init__(self, base_head: SelfAttentionHead, rank=4, alpha=8.0, seed=0, detach_norm=False):
         from .dora import _col_norm
         self.Wq = base_head.Wq
         self.Wk = base_head.Wk
@@ -170,6 +174,7 @@ class DoRAHead(SelfAttentionHead):
         self.head_dim = base_head.head_dim
         self.rope = base_head.rope
         self.scaling = alpha / rank
+        self.detach_norm = detach_norm
         self.r = rank
         rng = np.random.default_rng(seed)
         d_model = self.Wq.shape[0]
@@ -240,14 +245,14 @@ class DoRAHead(SelfAttentionHead):
         dWp_q = x2.T @ dq2                               # (C, head_dim)
         dx_q = dq @ self.Wp_q.T                          # input grad through Q
         self.dAq, self.dBq, self.dmq = dora_grads(dWp_q, self.Vq, self.nq, self.mq,
-                                                  self.Aq, self.Bq, self.scaling)
+                                                  self.Aq, self.Bq, self.scaling, self.detach_norm)
 
         # --- value path: v = x @ Wp_v (same two-step structure as query) ---
         dv2 = dv.reshape(-1, self.head_dim)
         dWp_v = x2.T @ dv2
         dx_v = dv @ self.Wp_v.T
         self.dAv, self.dBv, self.dmv = dora_grads(dWp_v, self.Vv, self.nv, self.mv,
-                                                  self.Av, self.Bv, self.scaling)
+                                                  self.Av, self.Bv, self.scaling, self.detach_norm)
 
         # --- key path: not adapted, only the frozen base feeds dx ---
         dx_k = dk @ self.Wk.T
@@ -412,7 +417,7 @@ class LoRAGroupedQueryAttention(GroupedQueryAttention):
         return self.Aq.size + self.Bq.size + self.Av.size + self.Bv.size
 
 
-def apply_lora(base_model: GPT, rank=4, alpha=8.0, seed=0, method="lora"):
+def apply_lora(base_model: GPT, rank=4, alpha=8.0, seed=0, method="lora", detach_norm=False):
     """Wrap a trained GPT with adapters on every attention layer's Q,V.
 
     method="lora" installs LoRA adapters; method="dora" installs DoRAHead
@@ -423,11 +428,17 @@ def apply_lora(base_model: GPT, rank=4, alpha=8.0, seed=0, method="lora"):
     Either way the adapter shares the frozen weights, the model's
     forward/backward run unchanged, and only the adapters carry gradients we
     keep. Both adapter types are gradient-checked (see the tests).
+
+    detach_norm=True, for DoRA only, trains with the gradient PEFT uses, which
+    leaves out one term (see forge.dora.dora_grads). What the adapters compute,
+    and the file they're saved in, are the same either way.
     """
     method = method.lower()
     if method not in ("lora", "dora"):
         raise ValueError(f"method must be 'lora' or 'dora', got {method!r}")
-    Head = DoRAHead if method == "dora" else LoRAHead
+    if detach_norm and method != "dora":
+        raise ValueError("detach_norm is for method='dora': LoRA doesn't divide by a length")
+    Head = functools.partial(DoRAHead, detach_norm=detach_norm) if method == "dora" else LoRAHead
     h = 0
     for blk in base_model.blocks:
         attn = blk.attn

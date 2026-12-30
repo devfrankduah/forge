@@ -58,7 +58,7 @@ def dora_compose(W, A, B, m, scaling):
     return Wp, V, n
 
 
-def dora_grads(dWp, V, n, m, A, B, scaling):
+def dora_grads(dWp, V, n, m, A, B, scaling, detach_norm=False):
     """Given the gradient w.r.t. the composed weight (dWp), return (dA, dB, dm).
 
     This is the column-normalization backward derived in DoRALinear.backward,
@@ -67,10 +67,13 @@ def dora_grads(dWp, V, n, m, A, B, scaling):
         dm  = c / n
         dV  = (m/n) (dWp - V c / n^2)
         dA  = (scaling dV) @ B^T,  dB = A^T @ (scaling dV)
+
+    detach_norm=True treats the lengths n as constants, as PEFT does and section
+    4.3 of the DoRA paper suggests. Then dV = (m/n) dWp, and dm stays the same.
     """
     c = np.sum(dWp * V, axis=0)                     # (out,)
     dm = c / n
-    dV = (m / n) * (dWp - V * (c / (n * n)))        # (in,out)
+    dV = (m / n) * (dWp if detach_norm else dWp - V * (c / (n * n)))    # (in,out)
     G = scaling * dV
     dA = G @ B.T
     dB = A.T @ G
@@ -82,14 +85,16 @@ class DoRALinear:
 
     W_frozen: base weight (in, out), never updated.
     Trainable: A (in,r), B (r,out), and magnitude m (out,).
+    detach_norm: see dora_grads. It changes the gradients and not the output.
     """
 
-    def __init__(self, W_frozen, rank=4, alpha=8.0, seed=0):
+    def __init__(self, W_frozen, rank=4, alpha=8.0, seed=0, detach_norm=False):
         self.W = W_frozen
         self.in_dim, self.out_dim = W_frozen.shape
         self.r = rank
         self.alpha = alpha
         self.scaling = alpha / rank
+        self.detach_norm = detach_norm
 
         rng = np.random.default_rng(seed)
         self.A = (rng.standard_normal((self.in_dim, rank)) / np.sqrt(self.in_dim)).astype(np.float32)
@@ -124,7 +129,7 @@ class DoRALinear:
         dx = dy @ self.Wp.T
 
         self.dA, self.dB, self.dm = dora_grads(dWp, self.V, self.norm, self.m,
-                                               self.A, self.B, self.scaling)
+                                               self.A, self.B, self.scaling, self.detach_norm)
         return dx
 
     def params_and_grads(self):
