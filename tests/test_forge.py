@@ -281,23 +281,52 @@ def test_dora_detach_norm_holds_the_lengths_constant():
     assert rel_error(held.dB, numerical_grad(lambda B: output(held.A, B), B.copy())) < 1e-4
     assert rel_error(held.dA, full.dA) > 0.01 and rel_error(held.dB, full.dB) > 0.01
 
+def test_dora_head_detach_norm_holds_the_lengths_constant():
+    from forge import dora
+    from forge.adapt import DoRAHead
+    rng = np.random.default_rng(0)
+    base = SelfAttentionHead(8, 8, rng)
+    base.Wq, base.Wk, base.Wv = (rng.standard_normal((8, 8)) for _ in range(3))
+    head = DoRAHead(base, rank=2, alpha=4.0, detach_norm=True)
+    for part in "qv":
+        setattr(head, "A" + part, rng.standard_normal((8, 2)))
+        setattr(head, "B" + part, rng.standard_normal((2, 8)))
+        setattr(head, "m" + part, rng.uniform(0.5, 3, 8))
+    x, w = rng.standard_normal((2, 5, 8)), rng.standard_normal((2, 5, 8))
+    head.forward(x); head.backward(w)
+    lengths, real = [head.nq, head.nv], dora._col_norm      # the query's first, as forward works them out
+    for name in ("Aq", "Bq", "mq", "Av", "Bv", "mv"):
+        start = getattr(head, name)
+
+        def output(value):
+            setattr(head, name, value)
+            left = iter(lengths)
+            dora._col_norm = lambda V: next(left)
+            try:
+                return float(np.sum(head.forward(x) * w))
+            finally:
+                dora._col_norm = real
+        assert rel_error(getattr(head, "d" + name), numerical_grad(output, start.copy())) < 1e-4, name
+        setattr(head, name, start)
+
 def test_apply_lora_passes_detach_norm_to_every_head():
-    grads = {}
-    for detach in (None, False, True):
-        m = _tiny_base(20)
-        apply_lora(m, rank=2, alpha=4.0, method="dora", **({} if detach is None else {"detach_norm": detach}))
-        heads = [head for block in m.blocks for head in block.attn.heads]
-        for i, head in enumerate(heads):
-            head.Bq, head.Bv = np.random.default_rng(i).standard_normal((2, *head.Bq.shape)) * 0.1
-        x = np.random.default_rng(9).integers(0, 20, size=(4, 17))
-        logits, _ = m.forward(x[:, :-1], x[:, 1:]); m.backward()
-        grads[detach] = [logits] + [[getattr(head, "d" + name) for name in ("Aq", "Bq", "Av", "Bv", "mq", "mv")]
-                                    for head in heads]
-    assert all(np.array_equal(a, b) for one, other in zip(grads[None][1:], grads[False][1:]) for a, b in zip(one, other))
-    assert np.array_equal(grads[False][0], grads[True][0]) and len(grads[True]) == 5
-    for full, held in zip(grads[False][1:], grads[True][1:]):
-        assert not any(np.allclose(a, b, rtol=1e-3) for a, b in zip(full[:4], held[:4]))
-        assert all(np.array_equal(a, b) for a, b in zip(full[4:], held[4:]))
+    for arch in ("gpt2", "llama"):
+        grads = {}
+        for detach in (None, False, True):
+            m = _tiny_base(20, arch=arch)
+            apply_lora(m, rank=2, alpha=4.0, method="dora", **({} if detach is None else {"detach_norm": detach}))
+            heads = [head for block in m.blocks for head in block.attn.heads]
+            for i, head in enumerate(heads):
+                head.Bq, head.Bv = np.random.default_rng(i).standard_normal((2, *head.Bq.shape)) * 0.1
+            x = np.random.default_rng(9).integers(0, 20, size=(4, 17))
+            logits, _ = m.forward(x[:, :-1], x[:, 1:]); m.backward()
+            grads[detach] = [logits] + [[getattr(head, "d" + name) for name in ("Aq", "Bq", "Av", "Bv", "mq", "mv")]
+                                        for head in heads]
+        assert np.array_equal(grads[False][0], grads[True][0]) and len(grads[True]) == 5
+        for default, full, held in zip(grads[None][1:], grads[False][1:], grads[True][1:]):
+            assert all(np.array_equal(a, b) for a, b in zip(default, full))
+            assert not any(np.allclose(a, b, rtol=1e-3) for a, b in zip(full[:4], held[:4]))
+            assert all(np.array_equal(a, b) for a, b in zip(full[4:], held[4:]))
     try:
         apply_lora(_tiny_base(20), detach_norm=True)
         assert False, "LoRA has no lengths to hold constant"

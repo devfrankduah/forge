@@ -80,13 +80,14 @@ apply_lora(model, rank=4, alpha=8.0, method="dora", detach_norm=True)
 
 PyTorch users say "detach" when a value is used but gets no gradient, and here
 that's the norm. With the same weights both ways give the same output and the
-same gradient for `m`, and different ones for `A` and `B`.
+same gradient for `m`, and different ones for `A` and `B`. (Training starts with
+`B` at zero. Then `A`'s gradient is zero both ways.)
 
 `tests/against_peft.py` measures it on one random layer, 24 by 16 with rank 4.
 The cosine between the two gradients, which is 1 when they point the same way,
-is 0.985 for `A` and 0.921 for `B`. With `detach_norm` forge matches PEFT in that
-layer, in an attention head, and in a Llama-style model with one head through 20
-training steps. Without it, forge matches what PyTorch works out for the
+is 0.985 for `A` and 0.921 for `B`. With `detach_norm` forge has PEFT's outputs and
+gradients in that layer, in an attention head, and in a Llama-style model with one
+head, and that model's adapters are the same after 20 training steps. Without it, forge matches what PyTorch works out for the
 whole formula. LoRA has no such term. There, forge and PEFT agree on everything
 the script compares.
 
