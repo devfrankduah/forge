@@ -167,7 +167,7 @@ PEFT.
 | -------- | ----------------------------- |
 | A fresh LoRA adapter leaves every logit unchanged, and a fresh DoRA one up to float32 rounding | `test_fresh_adapters_leave_model_logits_unchanged` |
 | A merged layer matches base plus adapter | `test_lora_merged_weight_matches_forward`, `test_merged_adapter_head_matches_unmerged` |
-| DoRA's `m` is each merged column's length | `test_dora_magnitude_times_direction_rebuilds_weight` |
+| DoRA's `m` is each merged column's length, as long as it's positive and the column isn't close to zero | `test_dora_magnitude_times_direction_rebuilds_weight` |
 | int8 error is at most half a step | `test_int8_error_within_half_a_step` |
 | Adapters over an int8 base learn the same way as over a float one | `test_quantized_lora_gradients_unaffected` |
 | Adapters over an int8 base absorb rounding error | `test_qlora_adapters_reduce_quantization_error` |
