@@ -13,6 +13,7 @@ dist/
 .vscode/
 
 # model / data files
+forge_out/
 *.gguf
 *.pt
 *.pth

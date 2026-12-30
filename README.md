@@ -11,7 +11,8 @@ itself. LoRA leaves the weights alone and trains a small add-on next to them, ca
 it needs little more than the model.
 
 Forge is LoRA written from scratch in NumPy, down to the gradients, which a library like PyTorch
-would work out for you. The model it tunes is tiny and trains on a laptop in seconds. It has two
+would work out for you. The model it tunes is tiny and trains on a laptop in seconds.
+[On the real GPT-2](#on-the-real-gpt-2) it gives the same loss as PEFT, the library most people use. It has two
 variations as well: DoRA, which also trains how large the weights are, and one LoRA layer whose
 weights are stored in 8 bits, the idea behind QLoRA.
 
@@ -85,6 +86,16 @@ default.) The `python3` that comes with Apple's developer tools is 3.9: get a ne
 [python.org](https://www.python.org/downloads/) or with `brew install python`, then open a new
 terminal. On Debian and Ubuntu you also need the `python3-venv` package.
 
+## On the real GPT-2
+
+Forge also fine-tuned the smallest GPT-2 that OpenAI published, 124 million numbers, on Shakespeare. PEFT did the
+same beside it in PyTorch. At each of 100 steps their losses were the same up to rounding, and the loss on
+text kept out of the fine-tuning fell from 4.60 to 3.59. [docs/gpt2.md](docs/gpt2.md) has every number, and what GPT-2
+wrote before and after.
+
+`uv run experiments/gpt2_lora.py run` does it again, on Linux or a Mac with [uv](https://docs.astral.sh/uv/). It used
+7.9 GB of memory on GitHub's machine and took 22 minutes.
+
 ## Does LoRA forget less?
 
 In this test, no. I trained a small model until it finished "my pet is a " with "kiwi" 199 times
@@ -111,8 +122,8 @@ such a small experiment. [docs/behavior-shift.md](docs/behavior-shift.md) and
 
 ## What it can't do
 
-- It can't load a published model's weights. The models are tiny, read one character at a time
-  and run on a CPU.
+- It can't load a published model's weights by itself. For GPT-2 it needs glassbox and cleave, as above. Its own
+  models are tiny, read one character at a time and run on a CPU.
 - Adapters go on two of the four weight matrices in each attention layer (query and value) and
   nowhere else. The 8-bit version is a single layer to study. A whole model can't use it.
 

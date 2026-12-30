@@ -10,6 +10,7 @@ Self-contained: no external dependency, just run it (NumPy only).
 """
 
 import json
+import math
 import os
 import pickle
 import re
@@ -38,7 +39,7 @@ from forge.backbone.gradcheck import numerical_grad, rel_error
 from forge.backbone.attention import SelfAttentionHead
 from forge.backbone.tensor_ops import CrossEntropy
 
-from experiments import seed_spread
+from experiments import gpt2_lora, seed_spread
 from forge.lora import LoRALinear
 from forge.adapt import (LoRAHead, apply_lora, base_unchanged, count_params,
                          lora_params_and_grads, snapshot_base)
@@ -1796,6 +1797,39 @@ def test_seed_spread_page_matches_the_results():
                 assert [row["steps"] for row in rows] == list(seed_spread.STEPS)
                 assert all(0 <= row["k"] <= seed_spread.N_SAMPLES and 0 <= row["exact"] <= 1 for row in rows)
 
+
+def test_gpt2_page_matches_the_results():
+    results = json.loads(gpt2_lora.RESULTS.read_text(encoding="utf-8"))
+    page = (gpt2_lora.ROOT / "docs" / "gpt2.md").read_text(encoding="utf-8")
+    for table in gpt2_lora.markdown().strip().split("\n\n"):
+        assert f"\n{table}\n\n" in page, table[:60]
+    for text in results["texts"].values():
+        assert f"\n```text\n{text.strip()}\n```\n" in page
+    losses, looks = results["losses"], results["held out"]
+    assert len(losses) == gpt2_lora.STEPS and gpt2_lora.agree(results) and results["frozen"]
+    assert max(abs(ours - theirs) for ours, theirs in losses) < 1e-13
+    gradients = [each for step in results["gradients"].values() for each in step.values()]
+    flat, readme = " ".join(page.split()), " ".join((gpt2_lora.ROOT / "README.md").read_text(encoding="utf-8").split())
+    fell = f"from {looks[0]['forge']:.2f} to {looks[-1]['forge']:.2f}"
+    for claim in (fell, f"trained {results['trained']:,} numbers next to GPT-2's {results['total']:,}, which is {results['trained'] / results['total']:.1%}",
+                  f"up to {results['before']['cutting the matrix changes the logits by']:.0e} of its size",
+                  f"| the loss, at any step | {gpt2_lora.worst(losses):.0e} |",
+                  f"steps {' and '.join(', '.join(results['gradients']).rsplit(', ', 1))} | {max(gradients):.0e} |",
+                  f"after {len(losses)} steps | {max(results['adapters'].values()):.0e} |", results["date"],
+                  "Forge took {:.1f} seconds on GitHub's machine for each step's loss and gradients, and PEFT {:.1f}".format(
+                      *results["seconds a step"]), f"It used {results['memory in GB']} GB"):
+        assert claim in flat, claim
+    assert fell in readme and f"It used {results['memory in GB']} GB" in readme
+
+def test_gpt2_comparison_notices_a_loss_that_differs():
+    def agree(losses, held_out=(4.0, 4.0)):
+        return gpt2_lora.agree({"losses": losses, "held out": [{"forge": held_out[0], "peft": held_out[1]}]})
+    apart = 4.0 * (1 + 2 * gpt2_lora.LIMIT)
+    assert agree([[4.0, 4.0], [4.0, 4.0 + 1e-13]])
+    assert not agree([[apart, 4.0], [4.0, 4.0]]) and not agree([[4.0, 4.0], [4.0, apart]])
+    assert not agree([[4.0, 4.0]], (apart, 4.0)), "a mistake in the last step"
+    for pair in ([math.nan, 4.0], [4.0, math.nan], [math.nan, math.nan]):
+        assert not agree([[4.0, 4.0], pair]) and not agree([[4.0, 4.0]], pair)
 
 def test_permutation_p_value_counts_splits_over_seeds():
     p = forgetting.permutation_p_value

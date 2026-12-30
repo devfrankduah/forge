@@ -17,6 +17,8 @@
 | `docs/forgetting-summary.md` | what both experiments found, in two pages |
 | `docs/seed-spread.md` | whether the seed matters as much on two open language models: the plan and what came out |
 | `experiments/seed_spread.py`, `experiments/seed_spread_results.json` | the code for that, which needs a GPU, and its results |
+| `docs/gpt2.md` | LoRA on the real GPT-2, with the same loss as PEFT at every step |
+| `experiments/gpt2_lora.py`, `experiments/gpt2_lora_results.json` | the code for that and its results. `.github/workflows/gpt2.yml` runs it on GitHub |
 | `tests/test_forge.py` | the tests [the claims table](tests.md) names, and more; runs with or without pytest |
 | `tests/against_peft.py` | compares LoRA and DoRA with PEFT |
 

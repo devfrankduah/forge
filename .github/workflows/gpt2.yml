@@ -1,0 +1,35 @@
+name: gpt2
+
+# Fine-tunes the GPT-2 that OpenAI published with forge's LoRA, in NumPy, while PEFT does the
+# same in PyTorch, and stops if the loss isn't the same at every step. docs/gpt2.md has the
+# result. It downloads 549 MB and takes a while, so it runs when someone starts it by hand, and
+# when a pull request changes it. A run's page shows the tables.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [ .github/workflows/gpt2.yml, experiments/gpt2_lora.py ]
+
+permissions:
+  contents: read
+
+jobs:
+  fine-tune:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install uv==0.14.0
+      - name: Fine-tune GPT-2 with forge and with PEFT
+        run: uv run experiments/gpt2_lora.py run
+      - name: Show the tables on the run's page
+        run: uv run experiments/gpt2_lora.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: gpt2-lora
+          path: experiments/gpt2_lora_results.json
+          if-no-files-found: ignore
