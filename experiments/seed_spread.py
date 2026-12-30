@@ -155,20 +155,26 @@ def missing(results, name):
     return [method for method in LEARNING_RATES if len(done.get(method, {"seeds": ()})["seeds"]) < len(SEEDS)]
 
 
-def run():
-    import peft
-    import torch
-    import transformers
+def shakespeare():
+    """Tiny Shakespeare, if it's still the same file."""
     with urllib.request.urlopen(SHAKESPEARE, timeout=60) as response:
         data = response.read()
     if hashlib.sha256(data).hexdigest() != SHAKESPEARE_SHA256:
         raise ValueError(f"{SHAKESPEARE} has changed")
+    return data.decode("utf-8")
+
+
+def run():
+    import peft
+    import torch
+    import transformers
+    text = shakespeare()
     results = json.loads(RESULTS.read_text(encoding="utf-8")) if RESULTS.exists() else {"models": {}}
     for name, revision in MODELS.items():
         if not (left := missing(results, name)):
             continue
         start = time.time()
-        runs = Runs(name, revision, data.decode("utf-8"))
+        runs = Runs(name, revision, text)
         found = results["models"].setdefault(name, {"revision": revision, "methods": {}})
         about = {"teaching_steps": runs.teach(), "gpu": torch.cuda.get_device_name(), "torch": torch.__version__,
                  "transformers": transformers.__version__, "peft": peft.__version__}
