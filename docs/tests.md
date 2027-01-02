@@ -34,3 +34,4 @@ The gradient tests require a relative error under 1e-4. Measured at the layer
 level, the hand-written and numerical gradients agree to between 2e-11 and
 1e-7, and through the whole model to within 4e-6.
 
+
